@@ -77,7 +77,12 @@ fn custom_passenger_weight_round_trips_through_launcher() {
         settings["passenger_weight_spread"] = json!(45.0);
         let text = settings_to_text(&settings, None);
         let again = settings_from_text_on(Some(&text), phone);
-        for key in ["passenger_mass", "passenger_weight_kg", "passenger_weight_fixed", "passenger_weight_spread"] {
+        for key in [
+            "passenger_mass",
+            "passenger_weight_kg",
+            "passenger_weight_fixed",
+            "passenger_weight_spread",
+        ] {
             assert_eq!(again[key], settings[key], "{key}");
         }
     }

@@ -16,6 +16,8 @@ mod graphics_profile_transfer;
 #[cfg(test)]
 mod graphics_profile_transfer_tests;
 pub use game_setting_options::game_setting_options;
+pub mod classic_launcher;
+pub mod diagnostic_log;
 mod graphics_profiles;
 mod hof_sync;
 pub mod i18n;
@@ -23,8 +25,6 @@ pub mod index;
 pub mod input_profiles;
 pub mod install;
 pub mod instances;
-pub mod diagnostic_log;
-pub mod classic_launcher;
 pub mod map_uses;
 pub mod mods;
 pub mod optimise;

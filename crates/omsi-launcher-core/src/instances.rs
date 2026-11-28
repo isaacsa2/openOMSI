@@ -404,7 +404,8 @@ pub fn start(game: &Path, args: &[String], d: &crate::Duty, profile: &str) -> Re
         Ok(child) => child,
         Err(error) => {
             let _ = std::fs::remove_file(&log);
-            return Err(error).with_context(|| trf("starting {game}", &[("game", &game.display())]));
+            return Err(error)
+                .with_context(|| trf("starting {game}", &[("game", &game.display())]));
         }
     };
     let pid = child.id();
@@ -432,7 +433,11 @@ pub fn start(game: &Path, args: &[String], d: &crate::Duty, profile: &str) -> Re
         ..Default::default()
     };
     write(&inst);
-    crate::diagnostic_log::launcher("INFO", "game", &format!("pid={pid} session={} log={}", inst.id, log.display()));
+    crate::diagnostic_log::launcher(
+        "INFO",
+        "game",
+        &format!("pid={pid} session={} log={}", inst.id, log.display()),
+    );
     let _ = list();
     let command = format!(
         "{} {}",
@@ -627,14 +632,25 @@ mod tests {
         use super::*;
         let data = std::env::temp_dir().join(format!("omsi-history-test-{}", std::process::id()));
         std::fs::create_dir_all(data.join("instances")).unwrap();
-        let mut games: Vec<_> = (1..=5).map(|n| {
-            let id = n.to_string();
-            let path = data.join(format!("game-session-{id}.log"));
-            std::fs::write(&path, "test").unwrap();
-            Instance { id, started: n, running: n == 1, log: path.to_string_lossy().into_owned(), ..Default::default() }
-        }).collect();
+        let mut games: Vec<_> = (1..=5)
+            .map(|n| {
+                let id = n.to_string();
+                let path = data.join(format!("game-session-{id}.log"));
+                std::fs::write(&path, "test").unwrap();
+                Instance {
+                    id,
+                    started: n,
+                    running: n == 1,
+                    log: path.to_string_lossy().into_owned(),
+                    ..Default::default()
+                }
+            })
+            .collect();
         prune_history(&mut games, &data);
-        assert_eq!(games.iter().map(|i| i.started).collect::<Vec<_>>(), vec![5, 4, 3, 1]);
+        assert_eq!(
+            games.iter().map(|i| i.started).collect::<Vec<_>>(),
+            vec![5, 4, 3, 1]
+        );
         assert!(!data.join("game-session-2.log").exists());
         assert!(data.join("game-session-1.log").exists());
         let _ = std::fs::remove_dir_all(data);
