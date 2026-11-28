@@ -4,12 +4,12 @@
 //! first request, and again if it ended; requests carry a number and the answers find their
 //! request by it, so a map being read does not hold up the pictures.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -40,12 +40,20 @@ fn start() -> Result<Running, String> {
         .map_err(|e| format!("starting {}: {e}", game.display()))?;
     let stderr = child.stderr.take().ok_or("no stderr")?;
     let pid = child.id();
-    omsi_launcher_lib::diagnostic_log::service("INFO", "lifecycle", &format!("helper {pid} started"));
+    omsi_launcher_lib::diagnostic_log::service(
+        "INFO",
+        "lifecycle",
+        &format!("helper {pid} started"),
+    );
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             omsi_launcher_lib::diagnostic_log::helper_line(pid, &line);
         }
-        omsi_launcher_lib::diagnostic_log::service("INFO", "lifecycle", &format!("helper {pid} stderr closed"));
+        omsi_launcher_lib::diagnostic_log::service(
+            "INFO",
+            "lifecycle",
+            &format!("helper {pid} stderr closed"),
+        );
     });
     let stdin = child.stdin.take().ok_or("no stdin")?;
     let stdout = child.stdout.take().ok_or("no stdout")?;
@@ -61,8 +69,11 @@ fn start() -> Result<Running, String> {
                 if r.read_line(&mut line).unwrap_or(0) == 0 {
                     break;
                 }
-                let Ok(head) = serde_json::from_str::<Value>(line.trim()) else { continue };
-                let mut body = vec![0u8; head.get("len").and_then(Value::as_u64).unwrap_or(0) as usize];
+                let Ok(head) = serde_json::from_str::<Value>(line.trim()) else {
+                    continue;
+                };
+                let mut body =
+                    vec![0u8; head.get("len").and_then(Value::as_u64).unwrap_or(0) as usize];
                 if r.read_exact(&mut body).is_err() {
                     break;
                 }
@@ -76,14 +87,25 @@ fn start() -> Result<Running, String> {
         })
         .map_err(|e| e.to_string())?;
     omsi_launcher_lib::log_to_file(&format!("launcher service started: {}", game.display()));
-    Ok(Running { child, stdin, pending })
+    Ok(Running {
+        child,
+        stdin,
+        pending,
+    })
 }
 
 /// Ask the service; its answer and the bytes after it.
 pub fn ask(mut req: Value, wait: Duration) -> Result<(Value, Vec<u8>), String> {
     let look = req.get("cmd").and_then(Value::as_str) == Some("look");
-    let drawing = matches!(req.get("cmd").and_then(Value::as_str), Some("look" | "warm" | "frame"));
-    let command = req.get("cmd").and_then(Value::as_str).unwrap_or("unknown").to_string();
+    let drawing = matches!(
+        req.get("cmd").and_then(Value::as_str),
+        Some("look" | "warm" | "frame")
+    );
+    let command = req
+        .get("cmd")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown")
+        .to_string();
     let started = Instant::now();
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     req["id"] = json!(id);
@@ -94,9 +116,14 @@ pub fn ask(mut req: Value, wait: Duration) -> Result<(Value, Vec<u8>), String> {
             if look {
                 *LOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some(req);
             }
-            return Ok((json!({ "ok": true, "busy": false, "failed": false, "moving": false, "picture": true }), Vec::new()));
+            return Ok((
+                json!({ "ok": true, "busy": false, "failed": false, "moving": false, "picture": true }),
+                Vec::new(),
+            ));
         }
-        if s.as_mut().is_some_and(|r| r.child.try_wait().ok().flatten().is_some()) {
+        if s.as_mut()
+            .is_some_and(|r| r.child.try_wait().ok().flatten().is_some())
+        {
             *s = None;
         }
         if s.is_none() {
@@ -110,22 +137,50 @@ pub fn ask(mut req: Value, wait: Duration) -> Result<(Value, Vec<u8>), String> {
             *LOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some(req.clone());
         }
         let r = s.as_mut().unwrap();
-        r.pending.lock().unwrap_or_else(|e| e.into_inner()).insert(id, tx);
-        if writeln!(r.stdin, "{req}").and_then(|_| r.stdin.flush()).is_err() {
+        r.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, tx);
+        if writeln!(r.stdin, "{req}")
+            .and_then(|_| r.stdin.flush())
+            .is_err()
+        {
             *s = None;
             return Err("the preview helper ended".into());
         }
     }
     let (head, body) = rx.recv_timeout(wait).map_err(|_| {
-        omsi_launcher_lib::diagnostic_log::service("WARN", "request", &format!("{command} #{id}: no reply after {} ms", started.elapsed().as_millis()));
+        omsi_launcher_lib::diagnostic_log::service(
+            "WARN",
+            "request",
+            &format!(
+                "{command} #{id}: no reply after {} ms",
+                started.elapsed().as_millis()
+            ),
+        );
         "the preview helper did not answer".to_string()
     })?;
     if started.elapsed() >= Duration::from_secs(2) {
-        omsi_launcher_lib::diagnostic_log::service("INFO", "request", &format!("{command} #{id}: completed after {} ms", started.elapsed().as_millis()));
+        omsi_launcher_lib::diagnostic_log::service(
+            "INFO",
+            "request",
+            &format!(
+                "{command} #{id}: completed after {} ms",
+                started.elapsed().as_millis()
+            ),
+        );
     }
     if head.get("ok").and_then(Value::as_bool) == Some(false) {
-        omsi_launcher_lib::diagnostic_log::service("WARN", "request", &format!("{command} #{id}: helper returned an error"));
-        return Err(head.get("error").and_then(Value::as_str).unwrap_or("the preview helper failed").to_string());
+        omsi_launcher_lib::diagnostic_log::service(
+            "WARN",
+            "request",
+            &format!("{command} #{id}: helper returned an error"),
+        );
+        return Err(head
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("the preview helper failed")
+            .to_string());
     }
     Ok((head, body))
 }
@@ -152,13 +207,20 @@ fn end(child: &mut Child) {
     if matches!(child.try_wait(), Ok(None)) {
         let _ = child.kill();
         let _ = child.wait();
-        let _ = std::fs::remove_file(omsi_launcher_lib::data_dir().join(format!("showroom-placing-{}.txt", omsi_platform::VERSION)));
+        let _ = std::fs::remove_file(
+            omsi_launcher_lib::data_dir()
+                .join(format!("showroom-placing-{}.txt", omsi_platform::VERSION)),
+        );
     }
 }
 
 pub fn no_game_since(asked: Instant) {
     let _s = SERVICE.lock().unwrap_or_else(|e| e.into_inner());
-    if RELEASED.lock().unwrap_or_else(|e| e.into_inner()).is_none_or(|t| t < asked) {
+    if RELEASED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_none_or(|t| t < asked)
+    {
         PLAYING.store(false, Ordering::Relaxed);
     }
 }
@@ -171,7 +233,13 @@ pub fn release() {
     drop(s);
     std::thread::spawn(move || {
         let t = Instant::now();
-        while t.elapsed() < Duration::from_secs(10) && !r.pending.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        while t.elapsed() < Duration::from_secs(10)
+            && !r
+                .pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_empty()
+        {
             std::thread::sleep(Duration::from_millis(50));
         }
         let _ = writeln!(r.stdin, "{}", json!({ "cmd": "quit" }));
