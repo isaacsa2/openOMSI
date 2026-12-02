@@ -209,7 +209,60 @@ pub(crate) fn find_root() -> Option<PathBuf> {
 /// own graphics library (the `*-mx` crates, `openomsi_game_mx`), and wgpu is never started;
 /// off, the game runs on wgpu alone and nothing of mX is started. Read once at the start.
 pub fn mx_graphics() -> bool {
-    mx_asked().unwrap_or_else(|| settings::Settings::load().mx_graphics)
+    mx_native_route(&settings::Settings::load())
+}
+
+fn mx_profile(settings: &settings::Settings) -> Option<mx::BindingProfile> {
+    let override_profile = omsi_cfg::flags::OMSI_MX_PROFILE.var();
+    if mx_asked() == Some(false) || (!mx_asked().unwrap_or(settings.mx_graphics) && override_profile.is_none()) {
+        return None;
+    }
+    match override_profile.unwrap_or(&settings.mx_profile).trim().to_ascii_lowercase().as_str() {
+        "standard" => Some(mx::BindingProfile::Standard),
+        "bindless" => Some(mx::BindingProfile::Bindless),
+        "auto" => Some(mx::BindingProfile::Auto),
+        _ => None,
+    }
+}
+
+fn mx_native_route(settings: &settings::Settings) -> bool {
+    if mx_asked() == Some(false) {
+        return false;
+    }
+    let Some(profile) = mx_profile(settings) else {
+        return mx_asked().unwrap_or(settings.mx_graphics);
+    };
+    // The native D3D11 backend has no wgpu backend identifier. Its existing
+    // lowered bindings remain the compatibility route for this explicit API.
+    let api = omsi_cfg::flags::OMSI_BACKEND.var().unwrap_or(&settings.graphics_api);
+    if cfg!(windows) && matches!(api, "dx11" | "d3d11") {
+        return true;
+    }
+    if profile == mx::BindingProfile::Standard {
+        return false;
+    }
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        // Mobile entry points run before a native window exists. Keep native
+        // capability/downlevel handling instead of probing a context early.
+        return true;
+    }
+    let backends = match api {
+        "dx12" | "d3d12" | "directx" => mx::Backends::DX12,
+        "vulkan" | "vk" => mx::Backends::VULKAN,
+        "gl" | "opengl" | "gles" | "angle" => mx::Backends::GL,
+        "metal" => mx::Backends::METAL,
+        _ => mx::Backends::ALL,
+    };
+    let adapter = mx::Instance::with_backends(backends)
+        .enumerate_adapters()
+        .into_iter()
+        .find(|a| matches!(a.info().device_type, mx::DeviceType::DiscreteGpu | mx::DeviceType::IntegratedGpu));
+    adapter.is_some_and(|a| a.binding_profile(profile) == mx::BindingProfile::Bindless || a.backend() == mx::Backend::Dx11)
+}
+
+fn mx_standard_route() -> bool {
+    mx_profile(&settings::Settings::load()).is_some()
+        && !mx_graphics()
 }
 
 /// `OMSI_MX` for this run, over the setting: on (1, true) starts the game on mX, off (0,
@@ -229,12 +282,9 @@ fn mx_asked() -> Option<bool> {
 /// set HOME, which the mX game sets again in its own).
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(crate) fn mx_graphics_in(home: &std::path::Path) -> bool {
-    if let Some(asked) = mx_asked() {
-        return asked;
-    }
     let text =
         std::fs::read_to_string(home.join(".openomsi").join("settings.cfg")).unwrap_or_default();
-    settings::Settings::from_text(&text).mx_graphics
+    mx_native_route(&settings::Settings::from_text(&text))
 }
 
 /// Use the native supported API for both windowed and offscreen rendering.
@@ -278,6 +328,8 @@ const GL_CONTEXT_LOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_s
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum GraphicsApi {
     Native(wgpu::Backends),
+    /// Conventional wgpu API backed by mX.
+    MxStandard(wgpu::Backends),
     /// OpenGL ES on ANGLE's Direct3D 11 renderer (Windows only), for a chip whose OpenGL,
     /// Vulkan and DirectX 12 drivers are missing or broken (Intel HD Graphics 2000-4000, AMD
     /// Radeon HD 5000/6000): its DirectX 11 driver draws
@@ -288,7 +340,7 @@ impl GraphicsApi {
     /// wgpu's backend it draws on (ANGLE: the OpenGL one)
     fn backends(self) -> wgpu::Backends {
         match self {
-            GraphicsApi::Native(b) => b,
+            GraphicsApi::Native(b) | GraphicsApi::MxStandard(b) => b,
             GraphicsApi::Angle => wgpu::Backends::GL,
         }
     }
@@ -299,6 +351,7 @@ impl std::fmt::Debug for GraphicsApi {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             GraphicsApi::Native(b) => b.fmt(f),
+            GraphicsApi::MxStandard(b) => write!(f, "mX Standard {b:?}"),
             GraphicsApi::Angle => f.write_str("ANGLE (DirectX 11)"),
         }
     }
@@ -334,6 +387,22 @@ fn angle_available() -> bool {
 /// got round.
 #[rustfmt::skip]
 pub(crate) fn backend_order() -> Vec<GraphicsApi> {
+    let native = native_backend_order();
+    if !mx_standard_route() {
+        return native;
+    }
+    // Try mX Standard first, then the original wgpu backends. This also
+    // keeps fallback in-process on mobile.
+    let mut order: Vec<_> = native.iter().filter_map(|api| match api {
+        GraphicsApi::Native(b) => Some(GraphicsApi::MxStandard(*b)),
+        _ => None,
+    }).collect();
+    order.extend(native);
+    order
+}
+
+#[rustfmt::skip]
+fn native_backend_order() -> Vec<GraphicsApi> {
     if cfg!(any(target_os = "macos", target_os = "ios")) {
         return vec![GraphicsApi::Native(wgpu::Backends::METAL)];
     }
@@ -454,6 +523,9 @@ fn backend_instance(api: GraphicsApi) -> wgpu::Instance {
     if d.backends == wgpu::Backends::GL {
         d.flags.remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
     }
+    if matches!(api, GraphicsApi::MxStandard(_)) {
+        return wgpu_mx::custom::instance_with_descriptor(d);
+    }
     if api == GraphicsApi::Angle {
         return omsi_render::angle::instance(d);
     }
@@ -556,7 +628,8 @@ impl Opener {
                 if vulkan_passed_over(self.vulkan_pin, info.backend, info.vendor, info.device) {
                     continue;
                 }
-                let what = format!("{} ({:?})", info.name, info.backend);
+                let engine = if info.driver.starts_with("mX") { "mX Standard" } else { "wgpu" };
+                let what = format!("{engine}: {} ({:?})", info.name, info.backend);
                 if self.failures.iter().any(|f| f.starts_with(&what)) {
                     continue;
                 }
