@@ -159,7 +159,7 @@ const graphics = {
         { type: 'toggle', key: 'sim_thread', label: 'Simulation on its own thread' },
         { type: 'select', key: 'max_fps', label: 'Frame limit', options: [['0', 'Screen refresh rate'], ['30', '30 fps'], ['45', '45 fps'], ['60', '60 fps'], ['120', '120 fps'], ['144', '144 fps'], ['1000', 'Unlimited']] },
         // (a Mac has Metal only; ANGLE is Windows' path for a chip with none of the others)
-        { type: 'select', key: 'graphics_api', label: 'Graphics API', options: [['auto', 'Automatic'], ['vulkan', 'Vulkan'], ['dx12', 'DirectX 12'], ['dx11', 'DirectX 11 (through ANGLE)'], ['gl', 'OpenGL'], ['angle', 'ANGLE (DirectX 11)']], when: windows },
+        { type: 'select', key: 'graphics_api', label: 'Graphics API', options: [['auto', 'Automatic'], ['vulkan', 'Vulkan'], ['dx12', 'DirectX 12'], ['dx11', 'DirectX 11 (Native mX)'], ['gl', 'OpenGL'], ['angle', 'ANGLE (DirectX 11)']], when: windows },
         { type: 'select', key: 'graphics_api', label: 'Graphics API', options: [['auto', 'Automatic'], ['vulkan', 'Vulkan'], ['gl', 'OpenGL']], when: (s, p) => p !== 'windows' && p !== 'macos' },
         { type: 'select', key: 'mx_profile', label: 'Graphics engine (Experimental)', options: [['standard', 'mX Standard (Bindless off)'], ['auto', 'mX Auto (Opt-in)'], ['bindless', 'mX Bindless (On)'], ['wgpu', 'wgpu (Rollback)']], help: 'Standard uses conventional bindings; Bindless and Auto select native acceleration when supported. Restart required.' },
         { type: 'section', title: 'World & memory' },
