@@ -6,6 +6,119 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 
 ## Unreleased
 
+### New and improved
+
+- **Realistic damage**: a vehicle that runs into something now crumples round the blow
+  (every panel it reaches by the same amount, so the seams stay closed), is scratched where it
+  slid along a wall or another vehicle, and its glass breaks as real glass does: the windscreen
+  cracks in a web and stays in, side windows crumble and fall out. Where the engine's place is
+  known (`[damage_engine]`, or the bus's placed engine sounds), a blow near it makes the engine
+  give less drive, misfire and smoke. The player's bus takes it as the AI cars do. It is on by
+  default (Options, Simulation, **Realistic damage**); off is as in OMSI 2. Modders tune it with
+  the `.bus` file's `[damage_*]` keywords and read or set it through the `Damage_*` script
+  variables (see [Modding](docs/MODDING.md#damage)).
+- **Brightness lives in the Graphics settings**: it is one player preference for every map and
+  weather instead of a value in World options and custom weather, which had to be set again and
+  again. The old `br=` in custom weather is still read and written, but no longer changes the
+  light
+  ([#2052](https://github.com/openOMSI-org/openOMSI/issues/2052)).
+- **Map makers can set how late a bus may be before passengers complain about punctuality**:
+  a map's `global.cfg` can now contain `[pax_late_tolerance_min]` in minutes; maps without it
+  keep the player's setting and its 5-minute default
+  ([#2718](https://github.com/openOMSI-org/openOMSI/issues/2718)).
+
+### Fixes
+
+- **AI cars no longer stand in the middle of a junction at a map's short stop-line stub**: a
+  second stop line of a crossing object only holds a car when there is room to drive up to it,
+  so a stub of a fraction of a metre tagged with another movement's light no longer stops
+  every car that came in on green for the other light's red (the Tai Po junction of New
+  Territories East v2).
+- **A mod's own lights show in Vanilla and Vanilla+ too**: a material with `[matl_glow]` or
+  `[matl_emissive]` (a lamp, an LED, a display a mod lights itself) stayed dark outside Enhanced,
+  and a `[matl_basecolor]` was left out, so such parts were the wrong colour. Vanilla and Vanilla+
+  now lay the material's own light on as a light map (at its full colour, without Enhanced's
+  glow) and take the base colour. Stock content has none of these keywords and looks as before.
+- **Vertical kerbs no longer push the ground up through the road**: where a spline profile has a
+  kerb face straight up and down (two profile points at the same x), the fitted ground along it
+  could take the pavement's height and show as grass spikes on the carriageway, mostly in bends;
+  the ground now keeps the road's height on the kerb line and rises under the kerb top
+  ([#4451](https://github.com/openOMSI-org/openOMSI/issues/4451)).
+- **mX Graphics keeps to the video memory setting again**: it now goes by the driver's own count
+  of the graphics memory the game holds, as the classic renderer has done since 0.3.41. That count
+  includes the free room inside the memory blocks, which builds up as textures are made smaller
+  and loaded again over a long drive. mX counted only the game's own textures and meshes, so the
+  card could fill well past the setting and start paging. On Vulkan it also had no driver budget
+  at all ([#3206](https://github.com/openOMSI-org/openOMSI/issues/3206),
+  [#2903](https://github.com/openOMSI-org/openOMSI/issues/2903)).
+- **mX Graphics on Vulkan and DirectX 12 keeps fewer idle command and descriptor pools**: mX now
+  keeps at most 16 of each for reuse and frees the rest once the GPU is done with them, instead
+  of keeping every pool a burst of work ever needed for the rest of the session. That memory is
+  the driver's, in the computer's RAM, and a long drive on a complex map could run it out
+  ("out of memory for a command buffer: ERROR_OUT_OF_HOST_MEMORY",
+  [#4263](https://github.com/openOMSI-org/openOMSI/issues/4263)).
+- **A windscreen's wiper field no longer shows its own dirt beside the road dirt**: with road
+  dirt on the vehicles, a bus whose wiper field carries a `Dirt_Wiped` overlay showed that
+  overlay as a sharp hazy patch on dry glass; it is hidden like the `Dirt_Norm` ones
+  ([#4425](https://github.com/openOMSI-org/openOMSI/issues/4425)).
+- **mX no longer runs out of buffer slots while loading vehicles**: the material table is read
+  through one uniform bind group at a dynamic offset, not through a buffer view for every row,
+  so a large map with many AI vehicles keeps rendering
+  ([#4379](https://github.com/openOMSI-org/openOMSI/issues/4379)).
+- **Enhanced clouds no longer get more expensive with every pixel of a large window**: with
+  DLSS or FSR 3 they are traced from the window's size up to the pixels of a 2560x1440 one,
+  so a 4K or 5K window no longer pays for its full size in overcast and rainy weather
+  ([#4400](https://github.com/openOMSI-org/openOMSI/issues/4400)).
+- **Enhanced+ mirrors show the shadows of vehicles and solid scenery again**: solid casters are
+  no longer left out of the near and close shadow maps when mirror shadows are enabled, because
+  mirror pictures read those maps instead of tracing their own rays
+  ([#3157](https://github.com/openOMSI-org/openOMSI/issues/3157)).
+- **DLSS and AMD FSR 3 no longer shimmer on what stands still**: the motion of the last frame
+  is taken without the depth plane each part carries since 0.3.57, so a still picture has no
+  motion again ([#4221](https://github.com/openOMSI-org/openOMSI/issues/4221)).
+- **Mirror refresh settings cap every mirror picture again**: a mirror shown in another mirror is
+  drawn with the mirror that shows it, instead of also taking its own redraw turn. The pictures
+  drawn for another mirror now count against the Economical, Full and VR redraw budgets, so
+  mirrors no longer refresh faster than the setting allows, and the driver's view keeps its frame
+  rate with mirrors enabled
+  ([#4341](https://github.com/openOMSI-org/openOMSI/issues/4341)).
+- **Articulated buses' third axle now springs with the rest of the rear section**: a two-axle
+  rear section samples the road under both axles, instead of only the axle farthest from the
+  joint, so a bump under the third axle moves the body instead of leaving that spring rigid
+  ([#2945](https://github.com/openOMSI-org/openOMSI/issues/2945)).
+- **Instrument panels no longer wash out by day**: a static vehicle night map fades in with
+  the night again, so the O560 III's dashboard is not greyish-white in Enhanced+
+  ([#3195](https://github.com/openOMSI-org/openOMSI/issues/3195)). Lamps switched by
+  `[visible]` and slots drawing a script's text or texture still glow by day ([#497](https://github.com/openOMSI-org/openOMSI/issues/497)).
+- **Enhanced+ reflections on polished curved metal**
+  ([#3144](https://github.com/openOMSI-org/openOMSI/issues/3144)): a ray meeting another traced
+  surface now restores the probe reflection the picture had there, so a headlamp's concave
+  reflector no longer wears black or grey patches that move with the camera.
+- **Passengers turn up on a duty with no trip due**: when the map's timetable has no trip due
+  anywhere at the chosen time or on that day, the stops fill by their own numbers again,
+  instead of leaving the whole map empty
+  ([#3841](https://github.com/openOMSI-org/openOMSI/issues/3841)).
+- **Mouse steering works the pedals again after it is switched off and on**: a cursor report
+  queued before the steering point was centred stays stale until the echo of that move arrives,
+  while the first deliberate move after it is counted - and a refused cursor move no longer
+  pretends the physical cursor reached the middle
+  ([#4346](https://github.com/openOMSI-org/openOMSI/issues/4346)).
+- **Android: buses and maps with HTML displays no longer crash the game**: the displays' scripts
+  now run on phones that tag their memory pointers, where the game stopped with "this platform
+  is not compatible with a nan-boxed `JsValueInner`"
+  ([#4382](https://github.com/openOMSI-org/openOMSI/issues/4382)).
+- **`[onlyone]` sounds no longer count towards the sound limit**: as in OMSI 2, a vehicle's or
+  object's `[onlyone]` entries are left out when `[sound_maxcount]` adds up the nearest sound
+  packs, so a bus with many of them no longer silences the traffic and the scenery sooner than
+  OMSI does.
+
+### New and improved
+
+- **Model test shows what makes content heavy**: a bus, scenery object, human or mesh is checked
+  with its total triangles, the `.o3d` with the most triangles, the one with the most materials
+  and the largest texture file, so a modder can see which asset to work on first
+  ([#2710](https://github.com/openOMSI-org/openOMSI/issues/2710)).
+
 ## 0.3.59 - 2026-11-26
 
 ### New and improved
@@ -366,6 +479,7 @@ What Omsi.exe does, read from the game itself, where openOMSI did something of i
   end to their next branch (the rear end when driving from the rear cab or backing). It is
   openOMSI's own key; OMSI 2 has none for it.
 - **Plugins can lay cards of their own over the navigator's map**: a plugin that fills the navigator's frame (`frame = true`) can put small cards of its own on the map - the next stop, the speed, whatever it shows - with the `map` element's new `overlay` key, at any corner or edge of the map and held inside it (what crosses the map's edge is left out, the card's corners stay rounded); their buttons take clicks as in the rest of the panel (`omsi.ui.version` 8). An example is `docs/examples/plugins/navigator_map.lua`.
+- **Accidents as in OMSI 2**: an AI vehicle your bus runs into is knocked off its route: it slides off with the blow (and turns when hit off its centre), then stands fully braked with its hazard lights on where it came to rest, instead of springing back into its lane and driving on. The screen says *Accident! Stop, switch on the hazard lights and call the police*; the pause menu (Esc) then offers *Call the police* under *Driving and routes*, which works once your bus stands with its hazard lights on, and the vehicles go back onto their route. Drive off without calling the police and, once their tile is unloaded, they are gone and you are told *You left the scene of the accident without calling the police*, which counts in the personnel file (`[crashs]`, its third number) as in OMSI 2 (manual 2.11, #1638).
 - **mX Graphics (Experimental)** on a Mac: Settings → Graphics → Display → *mX Graphics (Experimental)* draws the game on Metal with [mX](https://github.com/openOMSI-org/mX), openOMSI's own graphics library, instead of wgpu, from the next start. The picture is meant to be the same. It is an early step: the game's shaders do not use mX's bindless textures yet, and in the tests so far it spent less processor time on a frame than wgpu and the same time on the graphics chip. Ray tracing and frame generation stay off with it; where mX cannot open the graphics chip, the game draws with wgpu as before. Off by default. mX's Direct3D 12 and Vulkan have not drawn the game on a real graphics card yet, so Windows and Linux do not offer the switch; `OMSI_MX=on` tries them for one run (without DLSS, FSR 3 and VR), and `OMSI_MX=off` turns mX off for a run on a Mac.
 - **Plugins see the AI vehicles' size**: `omsi.traffic.list()`, `get`, `nearest` and `ahead`
   give each vehicle's `bounding_box` (`{width, length, height, cx, cy, cz, heading, default}`,

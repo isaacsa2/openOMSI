@@ -214,6 +214,7 @@ impl Renderer {
         }
         i.visible = visible;
         if changed {
+            scene.update_active_film(instance);
             Self::mark_changed(scene, instance);
         }
     }
@@ -445,11 +446,7 @@ impl Renderer {
         // (the same device: the upscaler goes on, and Streamline on Vulkan could not start again;
         // without one in the new options it is dropped here, with its context and textures -
         // unless it is to be tried again, see `fall_back_without_upscaler`)
-        // (frame generation reads the depth, the motion and the pictures before the HUD at the
-        // window's present, after wgpu is done with them: its work is waited for before they go)
-        if let Some(g) = &self.frame_generation {
-            g.wait();
-        }
+        self.settle_frame_generation();
         let upscaler = self
             .temporal_runtime()
             .or_else(|| self.temporal_kept.take())
@@ -1049,6 +1046,7 @@ impl Renderer {
         if !self.frame_hooks(scene, &env, with_overlays) {
             return;
         }
+        self.evict_idle_targets();
         // OMSI_GPU_TIMERS: GPU time per pass, one frame at a time
         self.collect_gpu_timers();
         let timer_view = view_index(with_overlays, projection.is_some(), second_eye);
@@ -1151,6 +1149,7 @@ impl Renderer {
         if plan.ground.active() {
             self.encode_ground(&mut enc.prepass, scene, &plan.ground, &mut timers);
         }
+        self.encode_glare_sight(&mut enc.prepass, scene, &f, vp_mat);
         if f.enhanced && f.lead_view && f.prepass_on && self.device_lost().is_none() {
             if let (Some(s), Some(ao)) = (self.tone.lamp_sight.as_mut(), self.targets.ao.as_ref()) {
                 s.encode(
@@ -1201,6 +1200,7 @@ impl Renderer {
         let puddles_on =
             self.encode_scene_reflections(&mut enc.picture, scene, &f, &plan, &cu, &mut timers);
         self.encode_fog_lamps(&mut enc.picture, scene, &f, vp_mat, puddles_on, &mut timers);
+        self.encode_temporal_glass_mask(&mut enc.picture, scene, &f, &plan);
         self.encode_temporal_late_motion(&mut enc.picture, scene, &f, &plan);
         self.encode_temporal_mask(&mut enc.picture, scene, &f, &plan);
         self.encode_rain_film(&mut enc.picture, scene, &f, &plan.rain_batches, puddles_on);
@@ -1426,6 +1426,8 @@ pub(crate) struct ToneMapping {
     /// OMSI_DEBUG_EXPOSURE: the adapted metering read back now and then, and logged.
     pub(crate) exposure_log: Option<ExposureLog>,
     pub(crate) lamp_sight: Option<LampSight>,
+    /// Enhanced, *Glow of lights*: how much of each lamp's corona is in sight, for its glare.
+    pub(crate) glare_sight: Option<GlareSight>,
     /// Enhanced lighting: its uniform, the sky table, the sampler both use, the reflection
     /// probe, the sky last computed and the exposure as it follows it.
     pub(crate) enh_buf: wgpu::Buffer,
@@ -1460,40 +1462,4 @@ thread_local! {
 }
 
 #[cfg(test)]
-mod upscaler_fallback_tests {
-    use super::*;
-
-    fn upscaled() -> RenderOptions {
-        RenderOptions {
-            msaa: 1,
-            msaa_fallback: 8,
-            fxaa: false,
-            temporal: Some(Temporal {
-                upscaler: TemporalUpscaler::Dlss,
-                quality: TemporalQuality::Balanced,
-            }),
-            ..Default::default()
-        }
-    }
-
-    /// The upscaler gone with memory to spare: the player's multisampling, as set.
-    #[test]
-    fn without_the_upscaler_the_player_s_msaa_comes_back() {
-        let o = Renderer::without_upscaler(upscaled(), false);
-        assert_eq!(
-            (o.temporal, o.msaa, o.msaa_fallback, o.fxaa),
-            (None, 8, 0, false)
-        );
-    }
-
-    /// The upscaler gone with the card out of memory: no multisampling (8x took more of the
-    /// memory that was short), FXAA instead, and the player's MSAA kept for later.
-    #[test]
-    fn without_the_upscaler_and_memory_fxaa_and_no_msaa() {
-        let o = Renderer::without_upscaler(upscaled(), true);
-        assert_eq!(
-            (o.temporal, o.msaa, o.msaa_fallback, o.fxaa),
-            (None, 1, 8, true)
-        );
-    }
-}
+mod upscaler_fallback_tests;

@@ -240,7 +240,11 @@ impl World {
             light_maps_generation: std::sync::atomic::AtomicU64::new(0),
             light_map_atlas: Mutex::new(None),
             parked_live: std::sync::atomic::AtomicUsize::new(0),
+            parked_held: Mutex::new(Default::default()),
             parked_max: super::host::open_settings().max_parked,
+            parked_spaces: std::sync::atomic::AtomicU64::new(0),
+            parked_tiles_seen: std::sync::atomic::AtomicU64::new(0),
+            parked_area: std::sync::atomic::AtomicUsize::new(0),
             signal_ids: signal_routes
                 .iter()
                 .flat_map(|r| std::iter::once(r.signal.0).chain(r.dist_signal))
@@ -569,10 +573,15 @@ impl World {
                         omsi_cfg::resolve_path(&sco_dir, f)
                     };
                     omsi_o3d::load_mesh(&mp)
-                        .map(|m| mesh_from_o3d(&m))
                         .map_err(|e| log::debug!("collision mesh {}: {e}", mp.display()))
                         .ok()
                 });
+            // Keep the mesh's own materials: an invisible `[surface]` object has no render
+            // mesh to read a texture from, but OMSI still drives over its collision mesh.
+            let (collision, collision_materials) = match collision {
+                Some(m) => (Some(mesh_from_o3d(&m)), m.materials),
+                None => (None, Vec::new()),
+            };
             let paint = paint_at_foot(&sco, &meshes);
             Some(Arc::new(ObjectType {
                 sco,
@@ -594,6 +603,7 @@ impl World {
                 holes,
                 deform,
                 collision,
+                collision_materials,
                 paint,
                 // (worked out on first use)
                 camera: Default::default(),

@@ -30,7 +30,9 @@ use gpu_memory::adapter_vram_mb;
 use passes::{Encoders, FrameArgs, FrameEnv, PassTimers, StageClock};
 mod frame_plan;
 mod vehicle_dirt;
-pub use vehicle_dirt::{DIRT_VEHICLES, VehicleDirt};
+pub use vehicle_dirt::{
+    DIRT_VEHICLES, DIRT_VEHICLES_CLASSIC, VehicleDirt, WIPER_PLACES, WIPERS_PER_BODY, WiperField,
+};
 mod gpu;
 mod lighting;
 pub mod pipeline_cache;
@@ -177,7 +179,8 @@ pub struct Renderer {
     upscaler_retry: Option<(std::time::Instant, RenderOptions)>,
     /// That retry was made (there is no second).
     upscaler_retried: bool,
-    /// The window's frame generation, while it has one (`SurfaceState::set_frame_generation`).
+    /// The window's frame generation, while it has one: on Windows while its swap chain is
+    /// frame generation's, on a Mac `SurfaceState::set_frame_generation`'s.
     frame_generation: Option<temporal::FrameGeneration>,
     /// The frame's numbers, waiting for `temporal_present` at the end of it.
     temporal_pending: Option<TemporalFrame>,
@@ -229,7 +232,7 @@ pub struct Renderer {
     /// The addressing of the next material's textures (`[matl_texadress_*]`).
     pub address_next: std::cell::Cell<TexAddressing>,
     /// The vehicles' road dirt the enhanced picture lays over them (`set_vehicle_dirt`).
-    pub(crate) vehicle_dirt: std::cell::RefCell<Vec<VehicleDirt>>,
+    pub(crate) vehicle_dirt: vehicle_dirt::DirtState,
     /// The next material is lit at night by the tile light maps (`[LightMapMapping]`, the
     /// splines) instead of the map's lamps.
     pub light_map_next: std::cell::Cell<bool>,
@@ -736,8 +739,22 @@ impl Renderer {
             && self.scene_size(width, height) != (width, height)
     }
 
-    /// The window's frame generation ([`SurfaceState::set_frame_generation`]): upscaled frames
-    /// hand it what it makes the in-between frames from.
+    /// The upscaler the window's picture goes through now, as the frame rate names it: DLSS or
+    /// FSR 3 while it runs, FSR 1 while it scales the picture up, else None (the standard one).
+    pub fn upscaler_in_use(&self, width: u32, height: u32) -> Option<&'static str> {
+        match self
+            .options
+            .temporal
+            .filter(|_| self.temporal_pipes.is_some() && !self.temporal_failed)
+        {
+            Some(t) => Some(t.upscaler.label()),
+            None => self.fsr_active(width, height).then_some("FSR 1"),
+        }
+    }
+
+    /// The window's frame generation: upscaled frames hand it what it makes the in-between
+    /// frames from (on Windows `switch_frame_generation`'s, on a Mac
+    /// [`SurfaceState::set_frame_generation`]'s).
     pub fn set_frame_generation(&mut self, frame_generation: Option<temporal::FrameGeneration>) {
         self.frame_generation = frame_generation;
     }
