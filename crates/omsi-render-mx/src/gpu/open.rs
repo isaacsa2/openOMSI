@@ -310,6 +310,8 @@ impl Renderer {
                 }
                 None => open(&[]).context("opening the graphics device")?,
             };
+        let effective = if adapter.supports_native_bindless() { "bindless" } else { "standard" };
+        log::info!("graphics profile opened: effective={effective} backend={:?} vendor={} device={} adapter={}", info.backend, info.vendor, info.device, info.name);
         log::info!("graphics device opened; compiling renderer pipelines");
         if auxiliary_context().is_none() {
             #[cfg(test)]
