@@ -3,6 +3,36 @@
 
 use super::*;
 
+fn fit_vehicle_bounding_box(def: &mut Vehicle, meshes: &[VehicleMesh], bus_file: &Path) {
+    if let Some(bb) = def.bounding_box.as_mut() {
+        let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+        for m in meshes {
+            for p in &m.data.positions {
+                lo = lo.min(*p);
+                hi = hi.max(*p);
+            }
+        }
+        if hi.x > lo.x && hi.y > lo.y {
+            let size = hi - lo;
+            let mid = (hi + lo) * 0.5;
+            if bb[1] > size.y + 1.5 {
+                log::info!(
+                    "{}: [boundingbox] {:.1} m long, the model {:.1} m: the model's length taken",
+                    bus_file.display(),
+                    bb[1],
+                    size.y
+                );
+                bb[1] = size.y + 0.1;
+                bb[4] = mid.y;
+            }
+            if bb[0] > size.x + 0.8 {
+                bb[0] = size.x + 0.05;
+                bb[3] = mid.x;
+            }
+        }
+    }
+}
+
 // A vehicle pack may contain many tiny trim meshes and only a few large body/interior
 // meshes. When the mesh vote is close, use capped triangle counts as a tie-breaker instead
 // of letting every tiny mesh carry the same weight.
@@ -767,33 +797,7 @@ impl VehicleType {
                 }
             }
         }
-        if let Some(bb) = def.bounding_box.as_mut() {
-            let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-            for m in &meshes {
-                for p in &m.data.positions {
-                    lo = lo.min(*p);
-                    hi = hi.max(*p);
-                }
-            }
-            if hi.x > lo.x && hi.y > lo.y {
-                let size = hi - lo;
-                let mid = (hi + lo) * 0.5;
-                if bb[1] > size.y + 1.5 {
-                    log::info!(
-                        "{}: [boundingbox] {:.1} m long, the model {:.1} m: the model's length taken",
-                        bus_file.display(),
-                        bb[1],
-                        size.y
-                    );
-                    bb[1] = size.y + 0.1;
-                    bb[4] = mid.y;
-                }
-                if bb[0] > size.x + 0.8 {
-                    bb[0] = size.x + 0.05;
-                    bb[3] = mid.x;
-                }
-            }
-        }
+        fit_vehicle_bounding_box(&mut def, &meshes, bus_file);
         if !keep_meshes {
             // a `[smoothskin]` mesh (the bellows of an articulated bus, `[setbone]`-bound to
             // the joint's dummies) keeps its vertices and its bones even for an AI copy: it
