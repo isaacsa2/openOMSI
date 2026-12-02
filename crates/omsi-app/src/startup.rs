@@ -228,7 +228,7 @@ fn requested_engine(settings: &settings::Settings) -> omsi_cfg::graphics_engine:
     }
     let engine = E::from_saved(&settings.mx_profile, settings.mx_graphics);
     if mx_asked() == Some(true) && engine == E::Wgpu {
-        return E::Legacy;
+        return E::Standard;
     }
     engine
 }
@@ -539,7 +539,7 @@ fn backend_instance(api: GraphicsApi) -> wgpu::Instance {
         d.flags.remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
     }
     if matches!(api, GraphicsApi::MxStandard(_)) {
-        return wgpu_mx::custom::instance_with_descriptor(d);
+        return wgpu_mx::custom::instance_standard(d);
     }
     if api == GraphicsApi::Angle {
         return omsi_render::angle::instance(d);
