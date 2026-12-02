@@ -478,6 +478,7 @@ that `key V` opened).
 | `OMSI_CLOUDFLARED_OWN` | flag | LAN tunnel: only the game's own downloaded cloudflared, to test the download. |
 | `OMSI_APPLE_EXIT_AFTER` | number | iPhone/iPad: the session ends by itself after this many seconds (checks the way back to the Swift launcher without a person). |
 | `OMSI_MX_SOFTWARE` | flag | Let mX Graphics draw on a software renderer (WARP, llvmpipe) on a computer; without it a computer where only one opens starts again on wgpu. |
+| `OMSI_MX_PROFILE` | `standard`, `bindless` or `auto`; default `standard` | Select the experimental mX binding preference. Standard disables native bindless; Auto and Bindless request acceleration where supported, falling back to Standard otherwise. `OMSI_MX=off` always uses wgpu. |
 | `OMSI_GPU_LIMITS` | `default` or `downlevel` | Request only the WebGPU default (or downlevel) limits. Set by the `small_chip` test. |
 | `OMSI_FAKE_GPU_ERROR` | `open`, `open-panic`, `pipeline`, `lost-build`, `build`, `lost`, `frame` or `mesh` | Simulate this GPU error. Only in builds with the renderer's `test-hooks` feature (on by default). |
 | `OMSI_GUARD_FORCE` | flag | The start guard also watches a development build (one run from a cargo target folder). |
