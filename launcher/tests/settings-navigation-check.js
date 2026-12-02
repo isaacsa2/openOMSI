@@ -61,6 +61,8 @@ export async function run(root) {
     assert(!root.querySelector('.settings-help-hint'), 'Do not repeat the sidebar help instruction above the list');
     assert(root.querySelector('#settings-description').textContent.includes('Select Help beside a setting'), 'Keep the initial help instruction in the sidebar');
     assert(root.querySelector('[data-setting-key="sim_thread"]'), 'Display must include the simulation-thread setting');
+    assert(root.querySelector('[data-setting-key="mx_profile"]'), 'Display must include the graphics engine selector');
+    assert(!root.querySelector('[data-setting-key="mx_graphics"]'), 'The old experimental toggle must be replaced, not duplicated');
     const searchKey = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true, bubbles: true });
     window.dispatchEvent(searchKey);
     assert(searchKey.defaultPrevented && document.activeElement === root.querySelector('.settings-search input'), 'Ctrl+F must focus setting search');
