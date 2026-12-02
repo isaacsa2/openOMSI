@@ -4636,14 +4636,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
 }
 
 fn mx_profile_word(value: &str) -> Option<&'static str> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "wgpu" => Some("wgpu"),
-        "legacy" => Some("legacy"),
-        "standard" => Some("standard"),
-        "bindless" => Some("bindless"),
-        "auto" => Some("auto"),
-        _ => None,
-    }
+    omsi_cfg::graphics_engine::GraphicsEngine::parse(value).map(|engine| engine.as_str())
 }
 
 fn write_mx_profile(text: &mut String, v: &Value) {
