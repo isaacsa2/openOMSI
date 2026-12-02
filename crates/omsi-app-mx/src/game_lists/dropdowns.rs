@@ -408,6 +408,7 @@ pub(super) fn same_value(a: &str, b: &str) -> bool {
 
 pub(super) fn select_options(key: &str) -> Vec<(&'static str, &'static str)> {
     match key {
+        "mx_profile" => omsi_launcher_lib::game_setting_options(key),
         "cloud_quality" => vec![("high", "High"), ("low", "Low")],
         "street_light" => vec![("auto", "Auto"), ("on", "On"), ("off", "Off")],
         "rain_quality" => vec![("high", "High"), ("medium", "Medium"), ("low", "Low")],
