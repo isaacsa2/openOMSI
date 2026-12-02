@@ -21,11 +21,10 @@ previous behavior. `OMSI_MX=off` overrides every profile.
 - Auto: capability-based selection, not a benchmark-driven performance
   recommendation. Mobile entry points use the existing native downlevel
   handling without probing before a window/activity exists.
+- Legacy: preserves the previous native mX route.
 - Baseline: `OMSI_MX=off` uses the original wgpu paths.
 
-The setting is independent of the graphics API and game upscalers. The
-existing experimental toggle is retained; profile selection in this
-initial integration is via settings.cfg or environment, not a new UI.
+The setting is independent of the graphics API and game upscalers. The existing experimental toggle is replaced by a Graphics engine selector in both the launcher and the in-game Graphics menu. The same setting is also available through settings.cfg and environment variables. Existing enabled toggles migrate to mX (Legacy), preserving the previous route.
 
 ## Windows PowerShell examples
 
