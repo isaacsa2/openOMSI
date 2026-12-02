@@ -5400,11 +5400,8 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
     text.push_str(&format!("sim_thread={}\n", b("sim_thread", false)));
     write_mx_profile(&mut text, v);
     text.push_str(&format!(
-        "rear_door_boarding={}\n",
-        b("rear_door_boarding", false)
-    ));
-    text.push_str(&format!(
-        "mirror_hud_every_frame={}\n",
+        "rear_door_boarding={}\nmirror_hud_every_frame={}\n",
+        b("rear_door_boarding", false),
         b("mirror_hud_every_frame", false)
     ));
     text.push_str(&format!(
@@ -5561,11 +5558,6 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         f("fsr_sharpness", 0.8).clamp(0.0, 1.0),
         f("dlss_sharpness", DLSS_SHARPNESS).clamp(0.0, 1.0),
     ));
-    preserve_unwritten_settings(&mut text, old);
-    text
-}
-
-fn preserve_unwritten_settings(text: &mut String, old: Option<&str>) {
     let written: Vec<String> = text
         .lines()
         .filter_map(|l| l.split_once('='))
@@ -5587,6 +5579,7 @@ fn preserve_unwritten_settings(text: &mut String, old: Option<&str>) {
             _ => {}
         }
     }
+    text
 }
 
 // ---------------------------------------------------------------------------------------
