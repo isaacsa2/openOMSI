@@ -3632,7 +3632,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["road_snow"] = json!(false); // opt-in; off preserves the weather's classic snow on roads
     v["procedural_dirt"] = json!(true); // Enhanced: road dirt where it lands, in place of the buses' own (#1386)
     v["sim_thread"] = json!(false); // (switched in the game's Display menu, saved through this writer)
-    v["mx_graphics"] = json!(false);
+    v["mx_graphics"] = json!(true);
     v["mx_profile"] = json!("wgpu");
     v["mirror_hud_every_frame"] = json!(false);
     v["mirror_shadows"] = json!(false);
@@ -4618,7 +4618,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["graphics"] = json!(g);
     v["enhanced"] = json!(g == "enhanced");
     let profile = mx_profile.unwrap_or(if v["mx_graphics"] == true {
-        "legacy"
+        "standard"
     } else {
         "wgpu"
     });
@@ -4645,7 +4645,7 @@ fn write_mx_profile(text: &mut String, v: &Value) {
         .and_then(Value::as_str)
         .and_then(mx_profile_word)
         .unwrap_or(if v["mx_graphics"] == true {
-            "legacy"
+            "standard"
         } else {
             "wgpu"
         });
@@ -4659,10 +4659,10 @@ fn write_mx_profile(text: &mut String, v: &Value) {
 #[cfg(test)]
 #[test]
 fn mx_profile_round_trips_and_migrates_legacy_toggle() {
-    for (old, expected) in [("mx_graphics=0", "wgpu"), ("mx_graphics=1", "legacy")] {
+    for (old, expected) in [("mx_graphics=0", "wgpu"), ("mx_graphics=1", "standard")] {
         assert_eq!(settings_from_text(Some(old))["mx_profile"], expected);
     }
-    for profile in ["wgpu", "legacy", "standard", "bindless", "auto"] {
+    for profile in ["wgpu", "standard", "bindless", "auto"] {
         let mut v = settings_from_text(None);
         v["mx_profile"] = json!(profile);
         let saved = settings_to_text(&v, Some("mx_profile=unknown"));
