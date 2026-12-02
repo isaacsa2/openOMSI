@@ -5561,6 +5561,11 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         f("fsr_sharpness", 0.8).clamp(0.0, 1.0),
         f("dlss_sharpness", DLSS_SHARPNESS).clamp(0.0, 1.0),
     ));
+    preserve_unwritten_settings(&mut text, old);
+    text
+}
+
+fn preserve_unwritten_settings(text: &mut String, old: Option<&str>) {
     let written: Vec<String> = text
         .lines()
         .filter_map(|l| l.split_once('='))
@@ -5582,7 +5587,6 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
             _ => {}
         }
     }
-    text
 }
 
 // ---------------------------------------------------------------------------------------
