@@ -226,6 +226,19 @@ pub(crate) fn dropdown_apply(app: &mut App, action: &str) {
         }
         "pick" => {
             if let Some((key, value)) = arg.split_once(' ') {
+                if key == "mx_profile" {
+                    if select_options(key).iter().any(|(id, _)| *id == value) {
+                        store_with(app, |v| {
+                            v["mx_profile"] = serde_json::json!(value);
+                            v["mx_graphics"] = serde_json::json!(value != "wgpu");
+                        });
+                        app.service_msg = Some((
+                            omsi_ui::tr("Takes effect when the game starts the next time").into_owned(),
+                            5.0,
+                        ));
+                    }
+                    return;
+                }
                 let before = app.settings.mirror_hud;
                 if is_graphics_setting(key) {
                     begin_graphics_change(app);
