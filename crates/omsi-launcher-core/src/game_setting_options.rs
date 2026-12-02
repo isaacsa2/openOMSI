@@ -1,11 +1,10 @@
 pub fn game_setting_options(key: &str) -> Vec<(&'static str, &'static str)> {
     match key {
         "mx_profile" => vec![
-            ("wgpu", "wgpu (Original)"),
-            ("standard", "mX Standard"),
-            ("bindless", "mX Bindless"),
-            ("auto", "mX Auto"),
-            ("legacy", "mX (Legacy)"),
+            ("standard", "mX Standard (Bindless off)"),
+            ("auto", "mX Auto (Opt-in)"),
+            ("bindless", "mX Bindless (On)"),
+            ("wgpu", "wgpu (Rollback)"),
         ],
         "cloud_quality" => vec![("high", "High"), ("low", "Low")],
         "street_light" => vec![("auto", "Auto"), ("on", "On"), ("off", "Off")],
