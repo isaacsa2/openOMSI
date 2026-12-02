@@ -372,6 +372,7 @@ flags! {
     OMSI_MOD_UPLOAD_KIB_PER_SEC: Num, Tuning, Once, "1024", "Aggregate encrypted mod upload rate in KiB/s across all workers; 0 is unlimited, positive values clamp to 64-1048576. Read at first upload; gameplay UDP is separate.";
     OMSI_MUTE: Bool, Test, Use, "off", "Mix everything as usual but play nothing.";
     OMSI_MX: Text, Switch, Once, "settings", "mX Graphics for this run, over the mx_graphics setting: on (1, true) starts the game on mX, off (0, false) on wgpu.";
+    OMSI_MX_PROFILE: Text, Switch, Once, "settings", "Experimental mX binding preference: standard, bindless or auto. OMSI_MX=off always uses wgpu.";
     OMSI_MX_SOFTWARE: Bool, Test, Once, "off", "Let mX Graphics draw on a software renderer (WARP, llvmpipe) on a computer; without it a computer where only one opens starts again on wgpu.";
     OMSI_NAV_2D: Bool, Test, Use, "off", "Navigator pictures with flat houses (the nav_3d setting off).";
     OMSI_NAV_CONTOURS: Bool, Test, Use, "off", "Offscreen: the city map in its terrain view (contour lines and their heights, when the map's package has them).";
