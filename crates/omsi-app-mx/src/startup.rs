@@ -373,7 +373,24 @@ fn angle_available() -> bool {
 /// are there; elsewhere Vulkan, then OpenGL. Settings → Graphics API (`graphics_api`) or
 /// OMSI_BACKEND=vulkan|dx12|gl|angle puts one first: a driver whose Vulkan misbehaves is
 /// got round.
+fn requested_profile() -> omsi_cfg::graphics_engine::GraphicsEngine {
+    use omsi_cfg::graphics_engine::GraphicsEngine as E;
+    let settings = crate::settings::Settings::load();
+    omsi_cfg::flags::OMSI_MX_PROFILE.var().and_then(E::parse)
+        .unwrap_or_else(|| E::from_saved(&settings.mx_profile, settings.mx_graphics))
+}
+
 pub(crate) fn backend_order() -> Vec<GraphicsApi> {
+    use omsi_cfg::graphics_engine::GraphicsEngine as E;
+    // The native renderer uses lowered heap shaders. When Standard selected
+    // native DX11, never fall through to native DX12/Vulkan Bindless.
+    if requested_profile() == E::Standard && cfg!(windows) {
+        let mut order = vec![GraphicsApi::Native(mx::Backends::DX11)];
+        if angle_available() {
+            order.push(GraphicsApi::Angle);
+        }
+        return order;
+    }
     if cfg!(any(target_os = "macos", target_os = "ios")) {
         // (OMSI_BACKEND=vulkan on a Mac: mX's Vulkan through MoltenVK, the backend the
         // players on Windows, Linux and Android run, tried here before Metal)
@@ -642,6 +659,11 @@ impl Opener {
             };
             for adapter in Renderer::adapters_for(&inst, &surface) {
                 let info = adapter.info();
+                if requested_profile() == omsi_cfg::graphics_engine::GraphicsEngine::Standard
+                    && adapter.supports_native_bindless()
+                {
+                    continue;
+                }
                 if is_software(&info) != self.software_round {
                     continue;
                 }
@@ -764,11 +786,19 @@ pub(crate) fn hand_over_to_wgpu(why: &str) {
     let Ok(exe) = std::env::current_exe() else {
         return;
     };
-    log::warn!(
-        "graphics: mX could not draw on this computer ({why}); the game starts again on wgpu"
-    );
+    use omsi_cfg::graphics_engine::GraphicsEngine as E;
+    let requested = requested_profile();
+    let settings = crate::settings::Settings::load();
+    let api = omsi_cfg::flags::OMSI_BACKEND.var().unwrap_or(&settings.graphics_api);
     let mut cmd = std::process::Command::new(exe);
-    cmd.args(std::env::args_os().skip(1)).env("OMSI_MX", "off");
+    cmd.args(std::env::args_os().skip(1));
+    if matches!(requested, E::Auto | E::Bindless) && !matches!(api, "dx11" | "d3d11") {
+        log::warn!("graphics: native mX could not draw ({why}); retrying mX Standard");
+        cmd.env("OMSI_MX", "on").env("OMSI_MX_PROFILE", "standard");
+    } else {
+        log::warn!("graphics: mX could not draw ({why}); retrying original wgpu");
+        cmd.env("OMSI_MX", "off");
+    }
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
