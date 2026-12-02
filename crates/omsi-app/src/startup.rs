@@ -218,27 +218,35 @@ pub fn mx_graphics() -> bool {
     MX_ROUTE.get_or_init(|| mx_route(&settings::Settings::load())).0
 }
 
-#[rustfmt::skip]
-fn mx_profile(settings: &settings::Settings) -> Option<mx::BindingProfile> {
-    let override_profile = omsi_cfg::flags::OMSI_MX_PROFILE.var();
-    if mx_asked() == Some(false) || (!mx_asked().unwrap_or(settings.mx_graphics) && override_profile.is_none()) {
-        return None;
+fn requested_engine(settings: &settings::Settings) -> omsi_cfg::graphics_engine::GraphicsEngine {
+    use omsi_cfg::graphics_engine::GraphicsEngine as E;
+    if mx_asked() == Some(false) {
+        return E::Wgpu;
     }
-    match override_profile.unwrap_or(&settings.mx_profile).trim().to_ascii_lowercase().as_str() {
-        "standard" => Some(mx::BindingProfile::Standard),
-        "bindless" => Some(mx::BindingProfile::Bindless),
-        "auto" => Some(mx::BindingProfile::Auto),
-        _ => None,
+    if let Some(engine) = omsi_cfg::flags::OMSI_MX_PROFILE.var().and_then(E::parse) {
+        return engine;
+    }
+    let engine = E::from_saved(&settings.mx_profile, settings.mx_graphics);
+    if mx_asked() == Some(true) && engine == E::Wgpu {
+        return E::Legacy;
+    }
+    engine
+}
+
+fn mx_profile(settings: &settings::Settings) -> Option<mx::BindingProfile> {
+    use omsi_cfg::graphics_engine::GraphicsEngine as E;
+    match requested_engine(settings) {
+        E::Standard => Some(mx::BindingProfile::Standard),
+        E::Bindless => Some(mx::BindingProfile::Bindless),
+        E::Auto => Some(mx::BindingProfile::Auto),
+        E::Wgpu | E::Legacy => None,
     }
 }
 
 #[rustfmt::skip]
 fn mx_native_route(settings: &settings::Settings) -> bool {
-    if mx_asked() == Some(false) {
-        return false;
-    }
     let Some(profile) = mx_profile(settings) else {
-        return mx_asked().unwrap_or(settings.mx_graphics);
+        return requested_engine(settings).uses_mx();
     };
     // The native D3D11 backend has no wgpu backend identifier. Its existing
     // lowered bindings remain the compatibility route for this explicit API.
