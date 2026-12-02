@@ -29,6 +29,7 @@ pub mod codepage;
 pub mod collate;
 pub mod copied_install;
 pub mod flags;
+pub mod graphics_engine;
 pub mod install_search;
 mod keywords;
 pub mod lang;
