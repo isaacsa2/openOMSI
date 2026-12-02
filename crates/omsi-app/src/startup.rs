@@ -205,13 +205,17 @@ pub(crate) fn find_root() -> Option<PathBuf> {
     omsi_cfg::find_original_install(&first)
 }
 
-/// mX Graphics (Experimental), the player's setting: the whole game runs on mX, openOMSI's
-/// own graphics library (the `*-mx` crates, `openomsi_game_mx`), and wgpu is never started;
-/// off, the game runs on wgpu alone and nothing of mX is started. Read once at the start.
-static MX_NATIVE_ROUTE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// Freeze the graphics engine selection for this process: changing the menu
+/// preference must never switch libraries while recreating a lost device.
+static MX_ROUTE: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
+
+fn mx_route(settings: &settings::Settings) -> (bool, bool) {
+    let native = mx_native_route(settings);
+    (native, !native && mx_profile(settings).is_some())
+}
 
 pub fn mx_graphics() -> bool {
-    *MX_NATIVE_ROUTE.get_or_init(|| mx_native_route(&settings::Settings::load()))
+    MX_ROUTE.get_or_init(|| mx_route(&settings::Settings::load())).0
 }
 
 #[rustfmt::skip]
@@ -265,7 +269,7 @@ fn mx_native_route(settings: &settings::Settings) -> bool {
 }
 
 fn mx_standard_route() -> bool {
-    mx_profile(&settings::Settings::load()).is_some() && !mx_graphics()
+    MX_ROUTE.get_or_init(|| mx_route(&settings::Settings::load())).1
 }
 
 /// `OMSI_MX` for this run, over the setting: on (1, true) starts the game on mX, off (0,
@@ -287,7 +291,7 @@ fn mx_asked() -> Option<bool> {
 pub(crate) fn mx_graphics_in(home: &std::path::Path) -> bool {
     let text =
         std::fs::read_to_string(home.join(".openomsi").join("settings.cfg")).unwrap_or_default();
-    *MX_NATIVE_ROUTE.get_or_init(|| mx_native_route(&settings::Settings::from_text(&text)))
+    MX_ROUTE.get_or_init(|| mx_route(&settings::Settings::from_text(&text))).0
 }
 
 /// Use the native supported API for both windowed and offscreen rendering.
