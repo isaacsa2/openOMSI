@@ -3633,6 +3633,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["procedural_dirt"] = json!(true); // Enhanced: road dirt where it lands, in place of the buses' own (#1386)
     v["sim_thread"] = json!(false); // (switched in the game's Display menu, saved through this writer)
     v["mx_graphics"] = json!(false);
+    v["mx_profile"] = json!("wgpu");
     v["mirror_hud_every_frame"] = json!(false);
     v["mirror_shadows"] = json!(false);
     v["mirror_particles"] = json!(false);
@@ -3803,6 +3804,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["ui_theme"] = json!(ui_theme_from_text(t));
     let mut version = 0;
     let mut graphics: Option<&str> = None;
+    let mut mx_profile = None;
     for line in t.lines() {
         let line = line.trim();
         if line.starts_with('#') || line.starts_with(';') {
@@ -4527,6 +4529,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             "perf_overlay" => v[&k] = json!(perf_overlay_mode(val)),
             "sim_thread" => v[&k] = json!(b(val)),
             "mx_graphics" => v[&k] = json!(b(val)),
+            "mx_profile" => mx_profile = mx_profile_word(val),
             "mirror_hud" => v[&k] = json!(val.trim().parse::<u8>().map(|x| x.min(7)).unwrap_or(0)),
             "windy_trees"
             | "rain_lights"
@@ -4614,6 +4617,9 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     };
     v["graphics"] = json!(g);
     v["enhanced"] = json!(g == "enhanced");
+    let profile = mx_profile.unwrap_or(if v["mx_graphics"] == true { "legacy" } else { "wgpu" });
+    v["mx_profile"] = json!(profile);
+    v["mx_graphics"] = json!(profile != "wgpu");
     // before version 2 the launcher wrote its old default `boarding=pay` for everybody
     // (passengers then waited at the cash desk for the driver): the game reads that as auto
     if version < 2 && v["boarding"] == "pay" {
@@ -4623,6 +4629,39 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
         v["passenger_animation"] = json!("original");
     }
     v
+}
+
+fn mx_profile_word(value: &str) -> Option<&'static str> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "wgpu" => Some("wgpu"),
+        "legacy" => Some("legacy"),
+        "standard" => Some("standard"),
+        "bindless" => Some("bindless"),
+        "auto" => Some("auto"),
+        _ => None,
+    }
+}
+
+fn write_mx_profile(text: &mut String, v: &Value) {
+    let profile = v.get("mx_profile").and_then(Value::as_str).and_then(mx_profile_word)
+        .unwrap_or(if v["mx_graphics"] == true { "legacy" } else { "wgpu" });
+    text.push_str(&format!("mx_graphics={}\nmx_profile={}\n", u8::from(profile != "wgpu"), profile));
+}
+
+#[cfg(test)]
+#[test]
+fn mx_profile_round_trips_and_migrates_legacy_toggle() {
+    for (old, expected) in [("mx_graphics=0", "wgpu"), ("mx_graphics=1", "legacy")] {
+        assert_eq!(settings_from_text(Some(old))["mx_profile"], expected);
+    }
+    for profile in ["wgpu", "legacy", "standard", "bindless", "auto"] {
+        let mut v = settings_from_text(None);
+        v["mx_profile"] = json!(profile);
+        let saved = settings_to_text(&v, Some("mx_profile=unknown"));
+        let back = settings_from_text(Some(&saved));
+        assert_eq!(back["mx_profile"], profile);
+        assert_eq!(back["mx_graphics"], profile != "wgpu");
+    }
 }
 
 fn announce_defaults(v: &mut Value) {
@@ -5349,7 +5388,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         b("realistic_damage", true)
     ));
     text.push_str(&format!("sim_thread={}\n", b("sim_thread", false)));
-    text.push_str(&format!("mx_graphics={}\n", b("mx_graphics", false)));
+    write_mx_profile(&mut text, v);
     text.push_str(&format!(
         "rear_door_boarding={}\n",
         b("rear_door_boarding", false)
