@@ -208,10 +208,13 @@ pub(crate) fn find_root() -> Option<PathBuf> {
 /// mX Graphics (Experimental), the player's setting: the whole game runs on mX, openOMSI's
 /// own graphics library (the `*-mx` crates, `openomsi_game_mx`), and wgpu is never started;
 /// off, the game runs on wgpu alone and nothing of mX is started. Read once at the start.
+static MX_NATIVE_ROUTE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
 pub fn mx_graphics() -> bool {
-    mx_native_route(&settings::Settings::load())
+    *MX_NATIVE_ROUTE.get_or_init(|| mx_native_route(&settings::Settings::load()))
 }
 
+#[rustfmt::skip]
 fn mx_profile(settings: &settings::Settings) -> Option<mx::BindingProfile> {
     let override_profile = omsi_cfg::flags::OMSI_MX_PROFILE.var();
     if mx_asked() == Some(false) || (!mx_asked().unwrap_or(settings.mx_graphics) && override_profile.is_none()) {
@@ -225,6 +228,7 @@ fn mx_profile(settings: &settings::Settings) -> Option<mx::BindingProfile> {
     }
 }
 
+#[rustfmt::skip]
 fn mx_native_route(settings: &settings::Settings) -> bool {
     if mx_asked() == Some(false) {
         return false;
@@ -261,8 +265,7 @@ fn mx_native_route(settings: &settings::Settings) -> bool {
 }
 
 fn mx_standard_route() -> bool {
-    mx_profile(&settings::Settings::load()).is_some()
-        && !mx_graphics()
+    mx_profile(&settings::Settings::load()).is_some() && !mx_graphics()
 }
 
 /// `OMSI_MX` for this run, over the setting: on (1, true) starts the game on mX, off (0,
@@ -284,7 +287,7 @@ fn mx_asked() -> Option<bool> {
 pub(crate) fn mx_graphics_in(home: &std::path::Path) -> bool {
     let text =
         std::fs::read_to_string(home.join(".openomsi").join("settings.cfg")).unwrap_or_default();
-    mx_native_route(&settings::Settings::from_text(&text))
+    *MX_NATIVE_ROUTE.get_or_init(|| mx_native_route(&settings::Settings::from_text(&text)))
 }
 
 /// Use the native supported API for both windowed and offscreen rendering.
@@ -611,9 +614,13 @@ impl Opener {
                 self.k += 1;
                 continue;
             }
-            let surface = match omsi_render::create_surface(&inst, &self.window) {
-                Ok(s) => s,
-                Err(e) => {
+            let surface = match omsi_render::catch(|| omsi_render::create_surface(&inst, &self.window)) {
+                Some(Ok(s)) => s,
+                result => {
+                    let e = match result {
+                        Some(Err(e)) => e.to_string(),
+                        _ => "graphics backend panicked while creating a surface".into(),
+                    };
                     self.failures.push(format!("{}: no surface ({e})", b.map(|b| format!("{b:?}")).unwrap_or_else(|| "first choice".into())));
                     self.no_surface.push(self.k);
                     self.k += 1;
@@ -628,8 +635,8 @@ impl Opener {
                 if vulkan_passed_over(self.vulkan_pin, info.backend, info.vendor, info.device) {
                     continue;
                 }
-                let engine = if info.driver.starts_with("mX") { "mX Standard" } else { "wgpu" };
-                let what = format!("{engine}: {} ({:?})", info.name, info.backend);
+                let prefix = if info.driver.starts_with("mX") { "mX Standard: " } else { "" };
+                let what = format!("{prefix}{} ({:?})", info.name, info.backend);
                 if self.failures.iter().any(|f| f.starts_with(&what)) {
                     continue;
                 }
