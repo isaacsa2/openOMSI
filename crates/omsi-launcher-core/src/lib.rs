@@ -3633,7 +3633,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["procedural_dirt"] = json!(true); // Enhanced: road dirt where it lands, in place of the buses' own (#1386)
     v["sim_thread"] = json!(false); // (switched in the game's Display menu, saved through this writer)
     v["mx_graphics"] = json!(true);
-    v["mx_profile"] = json!("wgpu");
+    v["mx_profile"] = json!("standard");
     v["mirror_hud_every_frame"] = json!(false);
     v["mirror_shadows"] = json!(false);
     v["mirror_particles"] = json!(false);
@@ -4659,6 +4659,8 @@ fn write_mx_profile(text: &mut String, v: &Value) {
 #[cfg(test)]
 #[test]
 fn mx_profile_round_trips_and_migrates_legacy_toggle() {
+    assert_eq!(settings_from_text(None)["mx_profile"], "standard");
+    assert_eq!(settings_from_text(Some("mx_graphics=1\nmx_profile=legacy"))["mx_profile"], "standard");
     for (old, expected) in [("mx_graphics=0", "wgpu"), ("mx_graphics=1", "standard")] {
         assert_eq!(settings_from_text(Some(old))["mx_profile"], expected);
     }
