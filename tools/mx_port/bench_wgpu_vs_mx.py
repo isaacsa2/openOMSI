@@ -3,12 +3,12 @@
 earlier releases.
 
 usage:
-  bench_wgpu_vs_mx.py <OMSI 2 root> --build LABEL=PATH[:mx|:wgpu] [--build ...]
+  bench_wgpu_vs_mx.py <OMSI 2 root> --build LABEL=PATH[:standard|:bindless|:auto|:wgpu] [--build ...]
                       [--frames N] [--runs N] [--size WxH] [--out results.csv]
   bench_wgpu_vs_mx.py <openomsi binary> <OMSI 2 root>     (the binary as wgpu and as mX)
 
-A build is a game binary; `:mx` and `:wgpu` set the mX Graphics setting for it (a binary
-from before the setting ignores it). Each run is an offscreen render with OMSI_BENCH=N: the
+A build is a game binary; the suffix selects its profile. :mx is an alias for :bindless.
+Every measured run must report the actual opened profile and backend. Each run is an offscreen render with OMSI_BENCH=N: the
 final picture drawn N more times, mirrors included when a bus is driven, and the game logs
 the median drawing time (CPU), the median wait for the GPU and the mean and worst frame.
 Memory is the process's peak: the peak memory footprint on macOS (it counts the GPU's
@@ -24,7 +24,9 @@ import argparse, os, platform, re, shutil, statistics, subprocess, sys, tempfile
 
 ap = argparse.ArgumentParser()
 ap.add_argument("paths", nargs="+", help="<OMSI 2 root>, or <binary> <OMSI 2 root>")
-ap.add_argument("--build", action="append", default=[], help="LABEL=PATH[:mx|:wgpu]")
+ap.add_argument("--build", action="append", default=[], help="LABEL=PATH[:standard|:bindless|:auto|:wgpu]")
+ap.add_argument("--backend", choices=["dx11", "dx12", "vulkan", "gl", "metal"])
+ap.add_argument("--expect-bindless-fallback", action="store_true", help="qualify a non-bindless GPU; do not label it as native Bindless")
 ap.add_argument("--frames", type=int, default=300)
 ap.add_argument("--runs", type=int, default=3)
 ap.add_argument("--size", default="1920x1080")
@@ -35,19 +37,18 @@ a = ap.parse_args()
 
 if len(a.paths) == 2:
     root = a.paths[1]
-    builds = [("wgpu", a.paths[0], False), ("mX", a.paths[0], True)]
+    builds = [(mode, a.paths[0], mode) for mode in ("wgpu", "standard", "bindless", "auto")]
 else:
     root = a.paths[0]
     builds = []
 for b in a.build:
     label, rest = b.split("=", 1)
-    mx = None
-    if rest.endswith(":mx") or rest.endswith(":wgpu"):
+    mode = "wgpu"
+    if rest.rsplit(":", 1)[-1] in {"mx", "wgpu", "standard", "bindless", "auto"}:
         rest, mode = rest.rsplit(":", 1)
-        mx = mode == "mx"
-    builds.append((label, rest, bool(mx)))
+    builds.append((label, rest, "bindless" if mode == "mx" else mode))
 if not builds:
-    sys.exit("no builds: pass <binary> <root>, or --build LABEL=PATH[:mx|:wgpu]")
+    sys.exit("no builds: pass <binary> <root>, or --build LABEL=PATH[:standard|:bindless|:auto|:wgpu]")
 
 SCENES = [
     ("Grundorf, editor camera", ["--map", "maps/Grundorf/global.cfg"]),
@@ -75,12 +76,12 @@ work = tempfile.mkdtemp(prefix="omsi-bench-")
 system = platform.system()
 
 
-def home(label: str, mx: bool) -> str:
+def home(label: str, mode: str) -> str:
     h = os.path.join(work, re.sub(r"\W", "_", label))
     d = os.path.join(h, ".openomsi")
     os.makedirs(d, exist_ok=True)
-    keep = [l for l in base.splitlines() if not re.match(r"\s*(mx_graphics|upscaler|render_scale|frame_generation)\s*=", l)]
-    keep += [f"mx_graphics={int(mx)}", "upscaler=off", "render_scale=1", "frame_generation=off"]
+    keep = [l for l in base.splitlines() if not re.match(r"\s*(mx_graphics|mx_profile|graphics_api|upscaler|render_scale|frame_generation)\s*=", l)]
+    keep += [f"mx_graphics={int(mode != 'wgpu')}", f"mx_profile={mode}", f"graphics_api={a.backend or 'auto'}", "upscaler=off", "render_scale=1", "frame_generation=off"]
     open(os.path.join(d, "settings.cfg"), "w").write("\n".join(keep) + "\n")
     return h
 
@@ -114,19 +115,32 @@ def run_measured(cmd, env):
 
 
 def run(build, scene_args, graphics):
-    label, binary, mx = build
-    env = dict(os.environ, HOME=home(label, mx), USERPROFILE=home(label, mx), OMSI_BENCH=str(a.frames), OMSI_GRAPHICS=graphics, RUST_LOG="info", OMSI_ROOT=root)
+    label, binary, mode = build
+    h = home(label, mode)
+    env = dict(os.environ, HOME=h, USERPROFILE=h, OMSI_BENCH=str(a.frames), OMSI_GRAPHICS=graphics, RUST_LOG="info", OMSI_ROOT=root)
+    env.pop("OMSI_BACKEND", None)
+    env["OMSI_MX"] = "off" if mode == "wgpu" else "on"
+    env["OMSI_MX_PROFILE"] = mode
+    if a.backend:
+        env["OMSI_BACKEND"] = a.backend
     png = os.path.join(work, "out.png")
     cmd = [binary, "--root", root, *scene_args, "--offscreen", png, "--size", a.size]
     p, mem = run_measured(cmd, env)
     log = p.stdout + p.stderr
     m = BENCH.search(log)
-    if not m:
-        sys.stderr.write(f"no bench line ({label}, {graphics}, {scene_args}): exit {p.returncode}\n{log[-2000:]}\n")
+    if not m or p.returncode != 0:
+        sys.stderr.write(f"failed benchmark ({label}, {graphics}, {scene_args}): exit {p.returncode}\n{log[-2000:]}\n")
         return None
-    if mx and "graphics: mX" not in log:
-        sys.stderr.write(f"warning: {label}: asked for mX, the log does not say mX drew\n")
-    return (*(float(x) for x in m.groups()), mem)
+    opened = re.findall(r"graphics profile opened: effective=(\w+) backend=(\w+) vendor=(\d+) device=(\d+) adapter=([^\r\n]+)", log)
+    if not opened:
+        sys.stderr.write(f"{label}: missing actual opened profile evidence\n")
+        return None
+    effective, backend, vendor, device, adapter = opened[-1]
+    expected = {"standard"} if mode == "standard" else {"wgpu"} if mode == "wgpu" else {"standard"} if a.expect_bindless_fallback else {"bindless"}
+    if effective not in expected or (a.backend and backend.lower() != a.backend):
+        sys.stderr.write(f"{label}: requested {mode}/{a.backend or 'auto'}, got {effective}/{backend}; not a valid benchmark\n")
+        return None
+    return (*(float(x) for x in m.groups()), mem, effective, backend, vendor, device, adapter)
 
 
 def med(vs, i):
@@ -145,6 +159,10 @@ for name, args in SCENES:
                 if v:
                     got[b[0]].append(v)
                 time.sleep(2)
+        identities = {(v[6].lower(), v[7], v[8], v[9]) for vs in got.values() for v in vs}
+        if len(identities) > 1:
+            sys.stderr.write(f"{name}/{g}: different GPU or backend; comparison invalid: {identities}\n")
+            got = {label: [] for label in got}
         rows.append((name, g, got))
         print(f"{name} / {g}: " + ", ".join(f"{l} {med(v, 0) or 0:.2f}+{med(v, 1) or 0:.2f} ms" for l, v in got.items() if v), flush=True)
 
@@ -170,9 +188,11 @@ if a.out:
     # (quoted where needed: the scenes' names have commas in them)
     with open(a.out, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["scene", "graphics", "build", "run", "cpu_ms", "gpu_wait_ms", "frame_mean_ms", "worst_ms", "peak_mb"])
+        w.writerow(["scene", "graphics", "build", "run", "cpu_ms", "gpu_wait_ms", "frame_mean_ms", "worst_ms", "peak_mb", "effective_profile", "backend", "vendor", "device", "adapter"])
         for name, g, got in rows:
             for label, vs in got.items():
                 for i, v in enumerate(vs):
                     w.writerow([name, g, label, i, *("" if x is None else x for x in v)])
 shutil.rmtree(work, ignore_errors=True)
+if any(len(vs) != a.runs for _, _, got in rows for vs in got.values()):
+    sys.exit("one or more requested runs failed or fell back unexpectedly")
