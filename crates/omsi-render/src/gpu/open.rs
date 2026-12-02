@@ -271,8 +271,18 @@ impl Renderer {
                 .await
                 .context("request_device")?,
         };
-        let effective = if info.driver.starts_with("mX") { "standard" } else { "wgpu" };
-        log::info!("graphics profile opened: effective={effective} backend={:?} vendor={} device={} adapter={}", info.backend, info.vendor, info.device, info.name);
+        let effective = if info.driver.starts_with("mX") {
+            "standard"
+        } else {
+            "wgpu"
+        };
+        log::info!(
+            "graphics profile opened: effective={effective} backend={:?} vendor={} device={} adapter={}",
+            info.backend,
+            info.vendor,
+            info.device,
+            info.name
+        );
         log::info!("graphics device opened; compiling renderer pipelines");
         if auxiliary_context().is_none() {
             #[cfg(test)]
