@@ -1,0 +1,40 @@
+name: mX profile integration
+
+on:
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/omsi-app*/**'
+      - 'crates/omsi-launcher-core/**'
+      - 'crates/omsi-cfg/**'
+      - 'launcher/ui/js/pages/settings*.js'
+      - '.github/workflows/mx_profile_checks.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mx-profile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: "-C linker=clang -C link-arg=-fuse-ld=lld"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libasound2-dev libudev-dev libgtk-3-dev libxkbcommon-dev libwayland-dev libssl-dev clang lld
+      - name: Check both game renderers with the pinned mX revision
+        run: cargo check --locked -p omsi-app -p omsi-app-mx --lib
+      - name: Test renderer preference migration and round-trip
+        run: cargo test --locked -p omsi-launcher-core --lib mx_profile_round_trips_and_migrates_legacy_toggle
