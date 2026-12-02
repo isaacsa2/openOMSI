@@ -4,8 +4,8 @@
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GraphicsEngine {
-    #[default]
     Wgpu,
+    #[default]
     Standard,
     Bindless,
     Auto,
@@ -19,13 +19,13 @@ impl GraphicsEngine {
             "standard" => Some(Self::Standard),
             "bindless" => Some(Self::Bindless),
             "auto" => Some(Self::Auto),
-            "legacy" => Some(Self::Legacy),
+            "legacy" => Some(Self::Standard),
             _ => None,
         }
     }
 
     pub fn from_saved(profile: &str, legacy_enabled: bool) -> Self {
-        Self::parse(profile).unwrap_or(if legacy_enabled { Self::Legacy } else { Self::Wgpu })
+        Self::parse(profile).unwrap_or(if legacy_enabled { Self::Standard } else { Self::Wgpu })
     }
 
     pub fn as_str(self) -> &'static str {
@@ -49,11 +49,13 @@ mod tests {
 
     #[test]
     fn preference_round_trips_and_overrides_legacy_toggle() {
-        for engine in [E::Wgpu, E::Standard, E::Bindless, E::Auto, E::Legacy] {
+        for engine in [E::Wgpu, E::Standard, E::Bindless, E::Auto] {
             assert_eq!(E::from_saved(engine.as_str(), false), engine);
             assert_eq!(E::from_saved(engine.as_str(), true), engine);
         }
-        assert_eq!(E::from_saved("", true), E::Legacy);
+        assert_eq!(E::default(), E::Standard);
+        assert_eq!(E::from_saved("", true), E::Standard);
+        assert_eq!(E::from_saved("legacy", true), E::Standard);
         assert_eq!(E::from_saved("", false), E::Wgpu);
         assert_eq!(E::from_saved("invalid", false), E::Wgpu);
         assert_eq!(E::from_saved(" AUTO ", false), E::Auto);
