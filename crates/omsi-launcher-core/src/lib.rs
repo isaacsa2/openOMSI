@@ -4656,7 +4656,11 @@ fn write_mx_profile(text: &mut String, v: &Value) {
         } else {
             "wgpu"
         });
-    text.push_str(&format!("mx_graphics={}\nmx_profile={}\n", u8::from(profile != "wgpu"), profile));
+    text.push_str(&format!(
+        "mx_graphics={}\nmx_profile={}\n",
+        u8::from(profile != "wgpu"),
+        profile
+    ));
 }
 
 #[cfg(test)]
