@@ -4617,7 +4617,11 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     };
     v["graphics"] = json!(g);
     v["enhanced"] = json!(g == "enhanced");
-    let profile = mx_profile.unwrap_or(if v["mx_graphics"] == true { "legacy" } else { "wgpu" });
+    let profile = mx_profile.unwrap_or(if v["mx_graphics"] == true {
+        "legacy"
+    } else {
+        "wgpu"
+    });
     v["mx_profile"] = json!(profile);
     v["mx_graphics"] = json!(profile != "wgpu");
     // before version 2 the launcher wrote its old default `boarding=pay` for everybody
@@ -4643,8 +4647,15 @@ fn mx_profile_word(value: &str) -> Option<&'static str> {
 }
 
 fn write_mx_profile(text: &mut String, v: &Value) {
-    let profile = v.get("mx_profile").and_then(Value::as_str).and_then(mx_profile_word)
-        .unwrap_or(if v["mx_graphics"] == true { "legacy" } else { "wgpu" });
+    let profile = v
+        .get("mx_profile")
+        .and_then(Value::as_str)
+        .and_then(mx_profile_word)
+        .unwrap_or(if v["mx_graphics"] == true {
+            "legacy"
+        } else {
+            "wgpu"
+        });
     text.push_str(&format!("mx_graphics={}\nmx_profile={}\n", u8::from(profile != "wgpu"), profile));
 }
 
