@@ -3,36 +3,6 @@
 
 use super::*;
 
-fn fit_vehicle_bounding_box(def: &mut Vehicle, meshes: &[VehicleMesh], bus_file: &Path) {
-    if let Some(bb) = def.bounding_box.as_mut() {
-        let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-        for m in meshes {
-            for p in &m.data.positions {
-                lo = lo.min(*p);
-                hi = hi.max(*p);
-            }
-        }
-        if hi.x > lo.x && hi.y > lo.y {
-            let size = hi - lo;
-            let mid = (hi + lo) * 0.5;
-            if bb[1] > size.y + 1.5 {
-                log::info!(
-                    "{}: [boundingbox] {:.1} m long, the model {:.1} m: the model's length taken",
-                    bus_file.display(),
-                    bb[1],
-                    size.y
-                );
-                bb[1] = size.y + 0.1;
-                bb[4] = mid.y;
-            }
-            if bb[0] > size.x + 0.8 {
-                bb[0] = size.x + 0.05;
-                bb[3] = mid.x;
-            }
-        }
-    }
-}
-
 // A vehicle pack may contain many tiny trim meshes and only a few large body/interior
 // meshes. When the mesh vote is close, use capped triangle counts as a tie-breaker instead
 // of letting every tiny mesh carry the same weight.
@@ -527,35 +497,7 @@ impl VehicleType {
                 let p = mesh_path(root, &dir, &model_dir, &md.file);
                 match omsi_o3d::load_mesh(&p) {
                     Ok(m) => {
-                        let skin: Vec<SkinBone> = if md.smooth_skin {
-                            m.bones
-                                .iter()
-                                .map(|b| {
-                                    let id = md
-                                        .bones
-                                        .iter()
-                                        .find(|(n, _)| n.trim().eq_ignore_ascii_case(b.name.trim()))
-                                        .map(|(_, id)| *id)
-                                        .filter(|id| *id >= 0);
-                                    SkinBone {
-                                        def_index: id.map(|id| start + id as usize),
-                                        weights: b
-                                            .weights
-                                            .iter()
-                                            .map(|w| (w.vertex, w.weight))
-                                            .collect(),
-                                    }
-                                })
-                                .collect()
-                        } else {
-                            Vec::new()
-                        };
-                        // (a mesh none of whose bones is bound moves as a rigid one)
-                        let skin = if skin.iter().any(|b| b.def_index.is_some()) {
-                            skin
-                        } else {
-                            Vec::new()
-                        };
+                        let skin = skin_bones(md, &m, start);
                         let pack = winding_pack(&p);
                         match omsi_geometry::positive_det_faces_forward(&m) {
                             Some(forward) => votes
@@ -797,7 +739,33 @@ impl VehicleType {
                 }
             }
         }
-        fit_vehicle_bounding_box(&mut def, &meshes, bus_file);
+        if let Some(bb) = def.bounding_box.as_mut() {
+            let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+            for m in &meshes {
+                for p in &m.data.positions {
+                    lo = lo.min(*p);
+                    hi = hi.max(*p);
+                }
+            }
+            if hi.x > lo.x && hi.y > lo.y {
+                let size = hi - lo;
+                let mid = (hi + lo) * 0.5;
+                if bb[1] > size.y + 1.5 {
+                    log::info!(
+                        "{}: [boundingbox] {:.1} m long, the model {:.1} m: the model's length taken",
+                        bus_file.display(),
+                        bb[1],
+                        size.y
+                    );
+                    bb[1] = size.y + 0.1;
+                    bb[4] = mid.y;
+                }
+                if bb[0] > size.x + 0.8 {
+                    bb[0] = size.x + 0.05;
+                    bb[3] = mid.x;
+                }
+            }
+        }
         if !keep_meshes {
             // a `[smoothskin]` mesh (the bellows of an articulated bus, `[setbone]`-bound to
             // the joint's dummies) keeps its vertices and its bones even for an AI copy: it
@@ -1963,5 +1931,35 @@ mod legacy_trolley_tests {
         assert!(!shown(&model.meshes[2]));
         assert!(shown(&model.meshes[3]));
         assert!(!shown(&model.meshes[4]));
+    }
+}
+
+/// A smooth-skinned mesh's bones, each bound to the model's mesh of its name (`start`: the
+/// first mesh of the LOD), with its vertex weights. Empty for a rigid mesh, and for one none
+/// of whose bones is bound (it moves as a rigid one).
+fn skin_bones(md: &omsi_model::MeshDef, m: &omsi_o3d::Mesh, start: usize) -> Vec<SkinBone> {
+    if !md.smooth_skin {
+        return Vec::new();
+    }
+    let skin: Vec<SkinBone> = m
+        .bones
+        .iter()
+        .map(|b| {
+            let id = md
+                .bones
+                .iter()
+                .find(|(n, _)| n.trim().eq_ignore_ascii_case(b.name.trim()))
+                .map(|(_, id)| *id)
+                .filter(|id| *id >= 0);
+            SkinBone {
+                def_index: id.map(|id| start + id as usize),
+                weights: b.weights.iter().map(|w| (w.vertex, w.weight)).collect(),
+            }
+        })
+        .collect();
+    if skin.iter().any(|b| b.def_index.is_some()) {
+        skin
+    } else {
+        Vec::new()
     }
 }
