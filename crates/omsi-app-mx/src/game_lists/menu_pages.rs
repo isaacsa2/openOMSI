@@ -61,6 +61,7 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         .collect();
     let mut graphics: Vec<(String, String)> = vec![
         pick("graphics", "Graphics", later),
+        pick("mx_profile", "Graphics engine (Experimental)", "Standard uses conventional bindings; Bindless and Auto select native acceleration when supported. Restart required."),
         preset_row(&file, "Quality preset", "Sets the graphics mode and most of the options at once, from Low (Vanilla) to Ultra (Enhanced with everything on)"),
         app.can_optimise().then(|| button("Optimise for my PC", "Start", "Measures while you drive and adjusts the graphics for a smooth frame rate; your settings are saved first", "optimise")),
         omsi_launcher_lib::optimise::backup().is_some().then(|| button("Restore my previous settings", "Restore", "The graphics settings as they were before the last optimisation", "optimise_restore")),
