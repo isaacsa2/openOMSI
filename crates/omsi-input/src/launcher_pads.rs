@@ -216,6 +216,7 @@ fn connected_json(d: &Devices, c: &Connected, auto: Option<&DeviceCfg>) -> Value
     json!({
         "auto": auto.map(|a| json!({ "device": device_json(a), "what": crate::auto_setup::describe(a) })),
         "name": c.name,
+        "guid": c.guid,
         "axes": c.axes,
         "buttons": c.buttons,
         "gamepad": c.gamepad,
@@ -232,6 +233,7 @@ fn connected_json(d: &Devices, c: &Connected, auto: Option<&DeviceCfg>) -> Value
 fn device_json(d: &DeviceCfg) -> Value {
     json!({
         "name": d.name,
+        "guid": d.guid,
         "second": d.second,
         "axes": (0..8).map(|a| json!([Func::code(d.axes[a].map(|x| x.0)), d.axes[a].is_some_and(|x| x.1), d.axis_flags[a]])).collect::<Vec<_>>(),
         "buttons": d.buttons,
@@ -258,6 +260,12 @@ fn device_from(v: &Value) -> Result<DeviceCfg, String> {
         .ok_or("a device without a name")?;
     let mut d = DeviceCfg {
         name: name.to_string(),
+        guid: v
+            .get("guid")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|g| !g.is_empty() && !g.contains(['\r', '\n', '[', ']']))
+            .map(str::to_string),
         second: v
             .get("second")
             .and_then(Value::as_str)
@@ -490,5 +498,39 @@ mod tests {
     fn latching_buttons_past_the_list_are_dropped() {
         let v = json!({ "name": "Wheel", "buttons": [["horn", "0"], ["", "0"]], "latching": [1, 1, 5] });
         assert_eq!(device_from(&v).unwrap().latching, vec![1]);
+    }
+
+    #[test]
+    fn guid_round_trips_through_launcher_json() {
+        let d = DeviceCfg {
+            name: "Side Panel".into(),
+            guid: Some("11111111-2222-3333-4444-555555555555".into()),
+            ..Default::default()
+        };
+        let v = device_json(&d);
+        assert_eq!(v["guid"], "11111111-2222-3333-4444-555555555555");
+        let parsed = device_from(&v).unwrap();
+        assert_eq!(parsed.guid, d.guid);
+        let spaced =
+            json!({ "name": "Side Panel", "guid": "  11111111-2222-3333-4444-555555555555  " });
+        assert_eq!(device_from(&spaced).unwrap().guid, d.guid);
+
+        let bad = json!({ "name": "Side Panel", "guid": "bad\n[section]" });
+        assert_eq!(device_from(&bad).unwrap().guid, None);
+    }
+
+    #[test]
+    fn launcher_guid_rejects_empty_control_and_bracket_values() {
+        for raw in [
+            "",
+            "   ",
+            "panel\rdetail",
+            "panel\ndetail",
+            "[ctrl]",
+            "panel]",
+        ] {
+            let v = json!({ "name": "Side Panel", "guid": raw });
+            assert_eq!(device_from(&v).unwrap().guid, None, "{raw:?}");
+        }
     }
 }
