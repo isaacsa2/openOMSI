@@ -4,6 +4,8 @@ use super::*;
 
 mod environment;
 use environment::option_set_environment;
+mod passengers;
+use passengers::{set_connection_percent, set_weight_spread};
 
 // Built-in steering profiles. These are gameplay tuning choices, not vehicle-specific
 // factory specifications. Profile 5 is a read-only indication of custom slider values.
@@ -70,6 +72,7 @@ pub(super) fn option_now(app: &App, verb: &str, arg: &str) -> Option<f32> {
         "pax" => s.pax_density,
         "passenger_transfer_percent" => s.passenger_transfer_percent,
         "passenger_weight_kg" => s.passenger_weight_kg,
+        "passenger_weight_spread" => s.passenger_weight_spread,
         "announce_approach_m" => s.announce_approach_m,
         "volume" => s.volume,
         "led_glow" => s.led_glow as f32,
@@ -238,6 +241,7 @@ pub(super) fn option_set(
             Some(("pax_density", v.to_string()))
         }
         "passenger_transfer_percent" => set_connection_percent(app, v),
+        "passenger_weight_spread" => set_weight_spread(app, v),
         "passenger_weight_kg" => {
             app.settings.passenger_weight_kg = v.clamp(20.0, 200.0);
             Some((
@@ -625,6 +629,7 @@ pub(super) fn toggle_now(app: &App, id: &str) -> Option<bool> {
         "passenger_connections" => s.passenger_connections,
         "passenger_hailing" => s.passenger_hailing,
         "passenger_mass" => s.passenger_mass,
+        "passenger_weight_fixed" => s.passenger_weight_fixed,
         "passenger_full_bus_reaction" => s.passenger_full_bus_reaction,
         "pax_short_rides_stand" => s.pax_short_rides_stand,
         "navigator" => {
@@ -814,6 +819,10 @@ fn toggle_set_gameplay(
                 };
             }
             Some(("passenger_connections", bit))
+        }
+        "passenger_weight_fixed" => {
+            app.settings.passenger_weight_fixed = on;
+            Some(("passenger_weight_fixed", bit))
         }
         "passenger_mass" => {
             app.settings.passenger_mass = on;
@@ -1471,26 +1480,4 @@ pub(crate) fn option_do(app: &mut App, verb: &str, arg: &str, mv: Move) -> bool 
         return true;
     }
     false
-}
-
-fn set_connection_percent(app: &mut App, value: f32) -> Option<(&'static str, String)> {
-    if !value.is_finite() {
-        return None;
-    }
-    app.settings.passenger_transfer_percent = value.round().clamp(0.0, 100.0);
-    if let Some(humans) = app.session.humans.as_mut() {
-        humans.transfer_percent = if app
-            .args
-            .passenger_connections_allowed(app.net.lan.is_some())
-            && app.settings.passenger_connections
-        {
-            app.settings.passenger_transfer_percent
-        } else {
-            0.0
-        };
-    }
-    Some((
-        "passenger_transfer_percent",
-        app.settings.passenger_transfer_percent.to_string(),
-    ))
 }

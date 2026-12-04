@@ -70,23 +70,47 @@ pub fn open_app_launcher(fatal_message: fn(&str)) -> Result<()> {
     #[cfg(not(windows))]
     let failed = failed.map(|why| said(&bin, why));
     if let Some(why) = failed {
-        let log_path = omsi_launcher_lib::launcher_log_path();
-        let text = format!(
-            "{why}\n\n{}\n\n{}",
-            webview_hint(),
-            trf(
-                "The launcher's log, to attach to a report: {log}",
-                &[("log", &log_path.display())]
-            )
+        omsi_launcher_lib::diagnostic_log::launcher(
+            "WARN",
+            "startup",
+            "Web launcher failed; opening native recovery launcher",
         );
-        let question = tr("Play now with the game's own menu instead of the launcher?");
-        if crate::dialog::ask(&format!("{text}\n\n{question}")) {
-            log::info!("the launcher could not open: starting the game with its own menu");
-            match std::process::Command::new(&exe).arg("--menu").spawn() {
-                Ok(_) => return Ok(()),
-                Err(e) => fatal_message(&format!("{text}\n\n{e}")),
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        match omsi_launcher_lib::classic_launcher::open() {
+            Ok(()) => {
+                crate::healthy(crate::journal::Kind::Launcher);
+                return Ok(());
+            }
+            Err(error) => {
+                omsi_launcher_lib::diagnostic_log::launcher(
+                    "ERROR",
+                    "classic",
+                    &format!("{error:#}"),
+                );
+                let log_path = omsi_launcher_lib::launcher_log_path();
+                let text = format!(
+                    "{why}\n\n{}\n\nClassic launcher: {error:#}\n\n{}",
+                    webview_hint(),
+                    trf(
+                        "The launcher's log, to attach to a report: {log}",
+                        &[("log", &log_path.display())]
+                    )
+                );
+                let question = tr("Play now with the game's own menu instead of the launcher?");
+                if crate::dialog::ask(&format!("{text}\n\n{question}")) {
+                    match std::process::Command::new(&exe).arg("--menu").spawn() {
+                        Ok(_) => {
+                            crate::healthy(crate::journal::Kind::Launcher);
+                            return Ok(());
+                        }
+                        Err(e) => fatal_message(&format!("{text}\n\n{e}")),
+                    }
+                }
+                fatal_message(&text);
             }
         }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        fatal_message(&format!("{why}\n\n{}", webview_hint()));
         anyhow::bail!("{}", english.unwrap_or(why));
     }
     crate::healthy(crate::journal::Kind::Launcher);
@@ -231,8 +255,9 @@ fn launcher_error() -> Option<String> {
     let line = log
         .lines()
         .rev()
+        .filter(|l| !l.contains(" service::"))
         .take(20)
-        .find(|l| l.contains("could not open"))?;
+        .find(|l| l.contains("the launcher\'s window could not open: "))?;
     Some(
         line.split_once("could not open: ")
             .map(|(_, e)| e)

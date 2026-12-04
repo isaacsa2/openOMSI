@@ -49,12 +49,9 @@ fn plugin_ws_rows(app: &App) -> Vec<(String, String)> {
         host(2, "WebSocket host 3", "ws_host_3_edit"),
     ]
 }
-pub(super) fn options_pages(app: &App) -> Vec<Page> {
+fn gameplay_rows(app: &App, file: &serde_json::Value) -> Vec<(String, String)> {
     let s = &app.settings;
-    let file = settings_file();
-    let pick = |key: &str, name: &str, desc: &str| select_row(&file, key, name, desc);
-    let pct = |v: f32| format!("{:.0} %", v * 100.0);
-    let cm = |v: f32| format!("{:+.0} cm", v * 100.0);
+    let pick = |key: &str, name: &str, desc: &str| select_row(file, key, name, desc);
     let later = "Takes effect when the game starts the next time";
     let mode = session_mode(app);
     let shown = |key: &str| shown_in_mode(mode, key);
@@ -91,7 +88,9 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         slider_row(app, "passenger_transfer_percent", "Connection chance", "Probability for eligible transfers; default 20%", &|v|format!("{v:.0}%")).filter(|_|s.passenger_connections),
         switch_row(app, "passenger_hailing", "Passengers signal approaching buses", "Optional visual hailing; only effective with supported natural animations"),
         switch_row(app, "passenger_mass", "Passengers add weight to the bus", "Each rider's weight, from their .hum file, is added to the bus where they sit or stand: a full bus pulls away, brakes and climbs as the heavier vehicle it is; off, the bus weighs what its file says"),
-        slider_row(app, "passenger_weight_kg", "Passenger weight", "For passengers whose file gives no weight; default 75 kg", &|v| format!("{v:.0} kg")).filter(|_| s.passenger_mass),
+        switch_row(app, "passenger_weight_fixed", "Override original passenger weight", "Off: use each original .hum mass; on: use the configured weight for every passenger").filter(|_| s.passenger_mass),
+        slider_row(app, "passenger_weight_kg", "Passenger weight (override or fallback)", "Applies to every passenger only when override is on; otherwise only to models without a valid mass", &|v| format!("{v:.0} kg")).filter(|_| s.passenger_mass),
+        slider_row(app, "passenger_weight_spread", "Individual weight variation", "Stable variation around the original or configured mass; zero preserves the base mass", &|v| format!("{v:.0}%")).filter(|_| s.passenger_mass),
         switch_row(app, "passenger_full_bus_reaction", "Passengers react to full buses", "Optional visual acknowledgement when an approaching compatible bus is at passenger capacity"),
         switch_row(app, "pax_short_rides_stand", "Short rides stand by a door", "Passengers with no set stop who ride only a few kilometres take a free standing place near an exit rather than a seat"),
         switch_row(app, "auto_announce", "Arrival announcements at the stop", "On depot files that keep two recordings per stop (the Chinese maps), the arrival one is played as the bus reaches the stop: the IBIS's next stop key, pressed as the driver would"),
@@ -111,6 +110,19 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         .into_iter()
         .flatten()
         .collect();
+    game
+}
+
+pub(super) fn options_pages(app: &App) -> Vec<Page> {
+    let s = &app.settings;
+    let file = settings_file();
+    let pick = |key: &str, name: &str, desc: &str| select_row(&file, key, name, desc);
+    let pct = |v: f32| format!("{:.0} %", v * 100.0);
+    let cm = |v: f32| format!("{:+.0} cm", v * 100.0);
+    let later = "Takes effect when the game starts the next time";
+    let mode = session_mode(app);
+    let shown = |key: &str| shown_in_mode(mode, key);
+    let game = gameplay_rows(app, &file);
     let mut graphics: Vec<(String, String)> = vec![
         pick("graphics", "Graphics", later),
         preset_row(&file, "Quality preset", "Sets the graphics mode and most of the options at once, from Low (Vanilla) to Ultra (Enhanced with everything on)"),

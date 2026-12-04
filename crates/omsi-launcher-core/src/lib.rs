@@ -18,6 +18,8 @@ mod graphics_profile_transfer;
 #[cfg(test)]
 mod graphics_profile_transfer_tests;
 pub use game_setting_options::game_setting_options;
+pub mod classic_launcher;
+pub mod diagnostic_log;
 mod graphics_profiles;
 mod hof_sync;
 pub mod i18n;
@@ -1662,19 +1664,7 @@ fn shared_depot_names() -> Vec<String> {
 
 /// One line into ~/.openomsi/launcher.log.
 fn log_line(line: &str) {
-    use std::io::Write;
-    let p = data_dir().join("launcher.log");
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&p)
-    {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let _ = writeln!(f, "{now} {line}");
-    }
+    diagnostic_log::launcher("INFO", "core", line);
 }
 
 pub fn list_vehicles() -> Result<Vec<VehicleInfo>> {
@@ -5665,22 +5655,7 @@ pub fn launcher_log_path() -> std::path::PathBuf {
 /// A line into ~/.openomsi/launcher.log. The log is kept below 1 MB: past that the old part
 /// becomes launcher.log.old, so the lines of the last starts are always there to attach.
 pub fn log_to_file(line: &str) {
-    use std::io::Write;
-    let p = launcher_log_path();
-    if std::fs::metadata(&p).is_ok_and(|m| m.len() > 1 << 20) {
-        let _ = std::fs::rename(&p, p.with_extension("log.old"));
-    }
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&p)
-    {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let _ = writeln!(f, "{now} {line}");
-    }
+    diagnostic_log::launcher("INFO", "core", line);
 }
 
 /// What interrupted installs left behind (and the old unzip folder): cleaned up once when
