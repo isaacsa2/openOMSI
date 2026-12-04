@@ -251,6 +251,9 @@ pub(crate) struct GfxState {
     pub(crate) mirror_dt: f32,
     pub(crate) mirrors_seen: usize,
     pub(crate) mirror_turn: usize,
+    /// Pictures still owed after a turn drew the mirrors one of them shows (#4341): they count
+    /// against the next frames' redraw budget, not just the mirror that took the turn.
+    pub(crate) mirror_debt: usize,
     /// The mirrors the panels show, drawn every frame (kept for its room).
     pub(crate) mirror_panel_cams: Vec<usize>,
     /// With no real-time reflections: the bus whose mirrors are frozen (see
@@ -264,6 +267,8 @@ pub(crate) struct GfxState {
     pub(crate) route_arrows: crate::route_arrows::RouteArrows,
     /// The plugins' cables in the scene (`omsi.cable`).
     pub(crate) plugin_cables: omsi_scene::plugin_cables::PluginCables,
+    /// The plugins' own meshes in the world (`omsi.mesh`).
+    pub(crate) plugin_meshes: omsi_scene::plugin_meshes::PluginMeshes,
     /// Frames the window was hidden for (they are not drawn).
     pub(crate) hidden_frames: u32,
     /// Stand-in for the window's frame while the window is hidden (OMSI_RENDER_OCCLUDED).
@@ -505,6 +510,8 @@ pub(crate) struct MenuState {
     /// (loaded at the start of the next frame, where the event loop can end this session)
     pub(crate) load_request: Option<std::path::PathBuf>,
     pub(crate) menu_edit_icao: bool,
+    /// The WebSocket host allow-list being edited in the game options (0..2).
+    pub(crate) menu_edit_ws_host: Option<usize>,
     /// The fleet number being edited in the vehicle page
     pub(crate) menu_edit_number: bool,
     /// The plate being edited in the vehicle page

@@ -28,6 +28,11 @@ impl App {
                 self.menus.menu_edit_icao = false;
                 self.menus.menu_edit = None;
             }
+            if self.menus.menu_edit_ws_host.is_some() {
+                crate::platform::text_input(self.window.as_deref(), false);
+                self.menus.menu_edit_ws_host = None;
+                self.menus.menu_edit = None;
+            }
             if matches!(
                 self.menus.list_kind,
                 Some(crate::game_lists::ListKind::SaveSlots)
@@ -112,6 +117,7 @@ impl App {
     pub(crate) fn start_icao_edit(&mut self) {
         self.menus.menu_edit = Some(String::new());
         self.menus.menu_edit_icao = true;
+        self.menus.menu_edit_ws_host = None;
         crate::platform::text_input(self.window.as_deref(), true);
     }
     pub(crate) fn apply_icao_edit(&mut self) {
@@ -136,6 +142,107 @@ impl App {
             ));
         } else if !code.is_empty() {
             self.service_msg = Some(("ICAO must be exactly 4 letters".into(), 3.0));
+        }
+        self.refresh_list();
+    }
+
+    fn ws_host_edit_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Escape => {
+                self.menus.menu_edit = None;
+                self.menus.menu_edit_ws_host = None;
+                crate::platform::text_input(self.window.as_deref(), false);
+            }
+            KeyCode::Backspace | KeyCode::Delete => {
+                if let Some(d) = self.menus.menu_edit.as_mut() {
+                    d.pop();
+                }
+            }
+            KeyCode::Enter | KeyCode::NumpadEnter => {
+                self.apply_ws_host_edit();
+                return;
+            }
+            _ => {}
+        }
+        self.refresh_list();
+    }
+    pub(crate) fn ws_host_edit_text(&mut self, text: &str) {
+        if self.menus.menu_edit_ws_host.is_none() {
+            return;
+        }
+        if let Some(d) = self.menus.menu_edit.as_mut() {
+            for c in text.chars().filter(|c| !c.is_control()) {
+                if d.len() >= 120 {
+                    break;
+                }
+                d.push(c);
+            }
+        }
+        self.refresh_list();
+    }
+    pub(crate) fn start_ws_host_edit(&mut self, n: usize) {
+        if n >= 3 {
+            return;
+        }
+        let cur = match n {
+            0 => self.settings.ws_host_1.clone(),
+            1 => self.settings.ws_host_2.clone(),
+            _ => self.settings.ws_host_3.clone(),
+        };
+        self.menus.menu_edit = Some(cur);
+        self.menus.menu_edit_ws_host = Some(n);
+        self.menus.menu_edit_icao = false;
+        self.menus.menu_edit_number = false;
+        self.menus.menu_edit_ident = false;
+        crate::platform::text_input(self.window.as_deref(), true);
+        self.refresh_list();
+    }
+    pub(crate) fn apply_ws_host_edit(&mut self) {
+        let Some(n) = self.menus.menu_edit_ws_host.take() else {
+            return;
+        };
+        let raw = self
+            .menus
+            .menu_edit
+            .take()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        crate::platform::text_input(self.window.as_deref(), false);
+        match omsi_plugin::ws::normalize_host(&raw) {
+            Ok(host) => {
+                let value = host.unwrap_or_default();
+                match n {
+                    0 => self.settings.ws_host_1 = value,
+                    1 => self.settings.ws_host_2 = value,
+                    _ => self.settings.ws_host_3 = value,
+                }
+                let key = match n {
+                    0 => "ws_host_1",
+                    1 => "ws_host_2",
+                    _ => "ws_host_3",
+                };
+                crate::game_lists::remember_setting(
+                    key,
+                    match n {
+                        0 => &self.settings.ws_host_1,
+                        1 => &self.settings.ws_host_2,
+                        _ => &self.settings.ws_host_3,
+                    },
+                );
+                omsi_plugin::ws::set_setting_hosts(&[
+                    self.settings.ws_host_1.clone(),
+                    self.settings.ws_host_2.clone(),
+                    self.settings.ws_host_3.clone(),
+                ]);
+                self.service_msg = Some((
+                    omsi_ui::tr("WebSocket host allow-list updated").into_owned(),
+                    3.0,
+                ));
+            }
+            Err(e) => {
+                self.service_msg = Some((e, 4.0));
+            }
         }
         self.refresh_list();
     }
@@ -176,6 +283,7 @@ impl App {
     pub(crate) fn start_number_edit(&mut self) {
         self.menus.menu_edit = Some(String::new());
         self.menus.menu_edit_number = true;
+        self.menus.menu_edit_ws_host = None;
         self.menus.menu_edit_ident = false;
         crate::platform::text_input(self.window.as_deref(), true);
     }
@@ -238,6 +346,7 @@ impl App {
     pub(crate) fn start_ident_edit(&mut self) {
         self.menus.menu_edit = Some(String::new());
         self.menus.menu_edit_ident = true;
+        self.menus.menu_edit_ws_host = None;
         self.menus.menu_edit_number = false;
         crate::platform::text_input(self.window.as_deref(), true);
     }
@@ -468,7 +577,11 @@ impl App {
                 self.service_msg = Some((
                     omsi_ui::i18n::tr_fill(
                         "Clock: {time}",
-                        &[("{time}", &format!("{:02}:{:02}:{:02}", h, m, sec))],
+                        &[(
+                            "{time}",
+                            &crate::units::ClockFormat::now()
+                                .time((h * 3600 + m * 60 + sec) as f64, true),
+                        )],
                     ),
                     3.0,
                 ));
@@ -526,6 +639,10 @@ impl App {
             crate::platform::text_input(self.window.as_deref(), false);
         }
         self.menus.menu_edit_icao = false;
+        if self.menus.menu_edit_ws_host.is_some() {
+            crate::platform::text_input(self.window.as_deref(), false);
+        }
+        self.menus.menu_edit_ws_host = None;
         if self.menus.menu_edit_number {
             crate::platform::text_input(self.window.as_deref(), false);
         }
@@ -550,13 +667,24 @@ impl App {
             Some(ListKind::Options(_)) => ListKind::Options(i),
             Some(ListKind::Vehicle(_)) => ListKind::Vehicle(i),
             Some(ListKind::World(_)) => ListKind::World(i),
-            Some(ListKind::Keyboard(_)) => ListKind::Keyboard(i.min(1)),
+            Some(ListKind::Keyboard(_)) => ListKind::Keyboard(i.min(2)),
             Some(ListKind::ControllerDevices(_)) => ListKind::ControllerDevices(
                 i.min(crate::game_controller_menu::COMMON_TABS.len() - 1),
             ),
             Some(ListKind::Controller(name, _)) => ListKind::Controller(name.clone(), i.min(3)),
             _ => return,
         };
+        // Leave unavailable tag-axle tabs visible, but do not allow selection.
+        if matches!(&next, ListKind::Vehicle(_)) {
+            if let Some((titles, _)) = crate::game_lists::page_titles(self, &next) {
+                if titles
+                    .get(i)
+                    .is_some_and(|title| title == "Tag axle (unavailable)")
+                {
+                    return;
+                }
+            }
+        }
         self.menus.menu_top = None;
         self.menus.menu_edit = None;
         self.menus.key_capture = None;
@@ -583,11 +711,21 @@ impl App {
             return;
         };
         let n = titles.len().max(1);
-        self.settings_tab(if forward {
-            (at + 1) % n
-        } else {
-            (at + n - 1) % n
-        });
+        for offset in 1..=n {
+            let candidate = if forward {
+                (at + offset) % n
+            } else {
+                (at + n - offset) % n
+            };
+            if titles
+                .get(candidate)
+                .is_some_and(|title| title == "Tag axle (unavailable)")
+            {
+                continue;
+            }
+            self.settings_tab(candidate);
+            break;
+        }
     }
 
     /// A click on the sidebar of a settings window: page `i`, or (the last box) the way back.
@@ -620,6 +758,7 @@ impl App {
         if !matches!(
             kind,
             ListKind::Options(_)
+                | ListKind::Vehicle(_)
                 | ListKind::World(_)
                 | ListKind::ControllerDevices(_)
                 | ListKind::Controller(..)
@@ -693,6 +832,8 @@ impl App {
                 self.search_edit_key(code);
             } else if self.menus.menu_edit_icao {
                 self.icao_edit_key(code);
+            } else if self.menus.menu_edit_ws_host.is_some() {
+                self.ws_host_edit_key(code);
             } else if self.menus.menu_edit_number {
                 self.number_edit_key(code);
             } else if self.menus.menu_edit_ident {
@@ -1043,6 +1184,7 @@ impl App {
                         kind,
                         crate::game_lists::ListKind::Tours(..)
                             | crate::game_lists::ListKind::Numbers
+                            | crate::game_lists::ListKind::Plates
                             | crate::game_lists::ListKind::Destinations
                             | crate::game_lists::ListKind::RouteNumbers
                             | crate::game_lists::ListKind::Hofs

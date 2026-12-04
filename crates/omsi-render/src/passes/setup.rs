@@ -5,6 +5,13 @@ use super::*;
 
 const AO_PREPASS_REACH: f32 = 250.0;
 
+/// Whether the frame needs the copy of the clean picture the rain films look through. A
+/// film washed on by the wipers is shown even when the weather is dry: without the copy it
+/// has only the sky's irradiance to draw and paints the pane as a pale rectangle (#4222).
+pub(crate) fn glass_picture_needed(rain: f32, wetness: f32, active_film: bool) -> bool {
+    rain > 0.001 || wetness > 0.02 || active_film
+}
+
 impl Renderer {
     /// The test hooks and the fallbacks after a GPU error. False: the device is gone and
     /// nothing is drawn.
@@ -194,17 +201,19 @@ impl Renderer {
             && self.options.msaa <= 1
             && !(lighting.enhanced && self.hdr_pass.is_some() && !env.no_enhanced)
             && !env.no_fxaa;
+        let blur = self.driving_blur_amount(with_overlays && projection.is_none());
         // Rain films are drawn after copying the clean current-frame scene. Classic
         // graphics need a sampleable scene target too, even without puddles or scaling.
         let enhanced_view = lighting.enhanced && self.hdr_pass.is_some() && !env.no_enhanced;
         let glass_on = with_overlays
             && scene.glass_slot.is_some()
-            && (lighting.rain > 0.001 || lighting.wetness > 0.02)
+            && glass_picture_needed(lighting.rain, lighting.wetness, scene.has_film())
             && !env.no_glass_picture;
         let scaled = (width, height) != (full_w, full_h)
             || vanilla_fxaa
             || (glass_on && !enhanced_view)
-            || temporal_frame;
+            || temporal_frame
+            || blur > 0.0;
         let scene_target: Option<(wgpu::TextureView, wgpu::BindGroup)> = if temporal_frame {
             // (the picture goes into the upscaler's input, not into the render scale's target)
             self.temporal
@@ -346,15 +355,13 @@ impl Renderer {
             scene.camera_bind_group = None;
             self.targets.hdr_targets.clear();
         }
-        // (the window's clouds at its size: the camera group reads them. With an upscaler
-        // they are traced from the window's size, not from the smaller picture it is given:
-        // DLSS Balanced drew a 1680x1050 window at 974x609, and the clouds marched at a
-        // quarter of that, 244x153, came out blurred on top of the upscaler's own blur)
-        let cloud_size = if temporal_frame {
-            (full_w, full_h)
-        } else {
-            (width, height)
-        };
+        // (the window's clouds: the camera group reads them. With an upscaler they are
+        // traced from the window's size up to a cap, not from the smaller picture it is
+        // given: DLSS Balanced drew a 1680x1050 window at 974x609, and the clouds marched at
+        // a quarter of that, 244x153, came out blurred on top of the upscaler's own blur;
+        // `trace_size`)
+        let cloud_size =
+            crate::cloud_pass::trace_size(temporal_frame, (full_w, full_h), (width, height));
         if enhanced && lead_view && self.ensure_cloud_targets(cloud_size.0, cloud_size.1) {
             scene.camera_bind_group = None;
         }
@@ -431,6 +438,7 @@ impl Renderer {
             width,
             height,
             vanilla_fxaa,
+            motion_blur: blur,
             glass_on,
             scaled,
             scene_target,
@@ -798,6 +806,7 @@ impl Renderer {
                 lighting.air_temp.clamp(-40.0, 45.0),
             ],
             spot: classic_spot(&scene.lights, ro),
+            ground: ground_flag(lighting.enhanced, lighting.ground_bump),
         };
         self.queue
             .write_buffer(&self.camera_buf, 0, bytemuck::bytes_of(&cu));
@@ -879,11 +888,17 @@ impl Renderer {
                 .clamp(0.0, 1.0);
             self.tone.flash = self.tone.lightning.step(storm, f.dt);
         }
-        let probe_redraw = enhanced
-            && (lead_view || self.sky.sky_state.is_none())
-            && self.prepare_enhanced(lighting, cam_rel, ro, f.dt);
+        // (the enhanced uniform is written whole for the lead view, and the first frame)
+        let whole = enhanced && (lead_view || self.sky.sky_state.is_none());
+        let probe_redraw = whole && self.prepare_enhanced(lighting, cam_rel, ro, f.dt);
+        self.vehicle_dirt_for_view(lighting, ro, whole, !enhanced, lead_view);
         (vp_mat, cu, probe_redraw)
     }
+}
+
+/// The camera uniform's `ground`: x is on only for the Enhanced `ground_bump` option.
+fn ground_flag(enhanced: bool, bump: bool) -> [f32; 4] {
+    [(enhanced && bump) as u8 as f32, 0.0, 0.0, 0.0]
 }
 
 /// The camera uniform's `spot`: the player's `[spotlight]`, the one classic player spot

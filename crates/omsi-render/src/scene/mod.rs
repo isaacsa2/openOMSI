@@ -194,6 +194,12 @@ pub struct Instance {
     pub(crate) slot_depth_caps: Vec<overlay::DepthCaps>,
 }
 
+impl Instance {
+    pub(crate) fn vehicle_part(&self) -> bool {
+        self.roof.is_some() && !self.blob && !self.surface
+    }
+}
+
 /// The rain the renderer draws round the camera (rain.wgsl): every drop is worked out on
 /// the GPU from these.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -218,6 +224,8 @@ pub struct Scene {
     pub textures: Vec<GpuTexture>,
     /// Texture slot read by procedural rain films.
     pub(crate) glass_slot: Option<TextureId>,
+    /// Visible instances with at least one rain-film slot whose alpha is > 0 (`set_params`).
+    pub(crate) active_film_instances: std::collections::HashSet<usize>,
     pub materials: Vec<Material>,
     pub instances: Vec<Instance>,
     /// The trolleybus wire networks whose wires this scene already draws (by address: see

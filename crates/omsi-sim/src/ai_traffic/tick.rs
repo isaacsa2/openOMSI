@@ -630,6 +630,9 @@ impl TrafficSim {
         ts: &TickScene,
         reservations: &mut ClaimBook,
     ) -> Option<AiFrame> {
+        if self.cars[i].body.is_loose() {
+            return Some(self.stand_loose(i));
+        }
         let (lead, player, player_standing) = self.car_lead(i, ts);
         let (lead, parked_ahead, parked_box, kerb_swerve) =
             self.kerb_and_squeeze(i, lead, &ts.by_lane);
@@ -1156,11 +1159,17 @@ impl TrafficSim {
         let people = for_people.map(|x| x.0);
         // a car that has just left its parking space waits a moment before pulling out
         let parked_wait = (self.cars[i].pull_out > 0.0).then(|| self.cars[i].state.front + 0.1);
-        // the player's bus indicating out of its stop
-        let let_out = self
-            .player
-            .and_then(|p| self.letting_out(i, &p))
-            .map(|g| self.cars[i].state.front + (g - 1.0).max(0.0));
+        // the player's bus indicating out of its stop. Once the optional lane change has
+        // begun, holding the car here would brake it in the middle of the move; otherwise
+        // it keeps back until the bus is clear, as it did before the switch was added.
+        let let_out =
+            if self.yield_out_lane_change && self.cars[i].state.change.is_some_and(|c| c.bypass) {
+                None
+            } else {
+                self.player
+                    .and_then(|p| self.letting_out(i, &p))
+                    .map(|g| self.cars[i].state.front + (g - 1.0).max(0.0))
+            };
         let stop_at = [
             light,
             yield_at,

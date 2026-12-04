@@ -296,10 +296,6 @@ use world_load::*;
 #[rustfmt::skip]
 pub fn run() -> Result<()> {
     omsi_cfg::migrate_legacy_data_dir();
-    // mX Graphics on: the game is mX's from here on, wgpu is not touched
-    if startup::mx_graphics() {
-        return openomsi_game_mx::run();
-    }
     view_sync::install_sim_decoder();
     startup::install_scene_settings();
     omsi_launcher_lib::adopt_own_inputs();
@@ -448,6 +444,7 @@ pub(crate) fn prepare(mut args: Args, bare: bool) -> Result<Option<(Args, Option
     optimiser::recover_cut_short();
     ui_language(&settings::Settings::load().language);
     units::Units::from_setting(&settings::Settings::load().units).set();
+    units::ClockFormat::from_setting(&settings::Settings::load().time_format).set();
     // (a server has no interface to translate)
     mt::enable(settings::Settings::load().machine_translation && args.server.is_none());
     // the dedicated server: server.cfg decides the world, the rest is a host without a window
@@ -606,6 +603,7 @@ pub(crate) fn make_app(mut args: Args, server_cfg: Option<server::ServerCfg>) ->
         omsi_platform::diagnostics::game_started();
     }
     let settings = settings::Settings::load();
+    omsi_plugin::ws::set_setting_hosts(&[settings.ws_host_1.clone(), settings.ws_host_2.clone(), settings.ws_host_3.clone()]);
     applog::log_system(&settings);
     if args.drive_keys.eq_ignore_ascii_case("simple")
         && !settings.drive_keys.eq_ignore_ascii_case("simple")
@@ -765,12 +763,14 @@ fn assemble_app(args: Args, settings: settings::Settings) -> App {
             mirror_dt: 0.0,
             mirrors_seen: 2,
             mirror_turn: 0,
+            mirror_debt: 0,
             mirror_panel_cams: Vec::new(),
             frozen_mirrors: None,
             mirror_hud: Default::default(),
             window_hidden: false,
             route_arrows: Default::default(),
             plugin_cables: Default::default(),
+            plugin_meshes: Default::default(),
             hidden_frames: 0,
             stand_in: None,
             sim_view: Default::default(),
@@ -880,6 +880,7 @@ fn assemble_app(args: Args, settings: settings::Settings) -> App {
             loading: Default::default(),
             menu_edit: None, load_request: None,
             menu_edit_icao: false,
+            menu_edit_ws_host: None,
             menu_edit_number: false,
             menu_edit_ident: false,
             menu_edit_search: false,

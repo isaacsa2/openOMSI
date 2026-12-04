@@ -9,11 +9,33 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 type Pending = Arc<Mutex<HashMap<u64, Sender<(Value, Vec<u8>)>>>>;
+
+/// The helper sends JPEG previews and map data. Leave room for large maps, but
+/// reject malformed multi-gigabyte replies before allocating their buffers.
+const MAX_REPLY_BYTES: u64 = 256 << 20;
+
+fn receive(
+    pending: &Pending,
+    id: u64,
+    rx: Receiver<(Value, Vec<u8>)>,
+    wait: Duration,
+) -> Result<(Value, Vec<u8>), String> {
+    let result = rx.recv_timeout(wait);
+    if result.is_err() {
+        // The helper may still be decoding a bus after the UI has moved on.
+        // Never retain an unanswered sender for the remainder of its lifetime.
+        pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+    }
+    result.map_err(|_| "the preview helper did not answer".to_string())
+}
 
 struct Running {
     child: Child,
@@ -69,15 +91,24 @@ fn start() -> Result<Running, String> {
                 if r.read_line(&mut line).unwrap_or(0) == 0 {
                     break;
                 }
-                let Ok(head) = serde_json::from_str::<Value>(line.trim()) else {
+                let Ok(head) = serde_json::from_str::<Value>(line.trim()) else { continue };
+                let len = head.get("len").and_then(Value::as_u64).unwrap_or(0);
+                let id = head.get("id").and_then(Value::as_u64).unwrap_or(0);
+                if len > MAX_REPLY_BYTES {
+                    // Keep stream framing without holding a gigantic allocation.
+                    let copied = std::io::copy(&mut (&mut r).take(len), &mut std::io::sink());
+                    if copied.ok() != Some(len) {
+                        break;
+                    }
+                    if let Some(tx) = p.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) {
+                        let _ = tx.send((json!({"ok": false, "error": "preview response exceeded the size limit"}), Vec::new()));
+                    }
                     continue;
-                };
-                let mut body =
-                    vec![0u8; head.get("len").and_then(Value::as_u64).unwrap_or(0) as usize];
+                }
+                let mut body = vec![0u8; len as usize];
                 if r.read_exact(&mut body).is_err() {
                     break;
                 }
-                let id = head.get("id").and_then(Value::as_u64).unwrap_or(0);
                 if let Some(tx) = p.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) {
                     let _ = tx.send((head, body));
                 }
@@ -110,7 +141,7 @@ pub fn ask(mut req: Value, wait: Duration) -> Result<(Value, Vec<u8>), String> {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     req["id"] = json!(id);
     let (tx, rx) = channel();
-    {
+    let pending = {
         let mut s = SERVICE.lock().unwrap_or_else(|e| e.into_inner());
         if drawing && PLAYING.load(Ordering::Relaxed) {
             if look {
@@ -145,20 +176,25 @@ pub fn ask(mut req: Value, wait: Duration) -> Result<(Value, Vec<u8>), String> {
             .and_then(|_| r.stdin.flush())
             .is_err()
         {
+            r.pending
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
             *s = None;
             return Err("the preview helper ended".into());
         }
-    }
-    let (head, body) = rx.recv_timeout(wait).map_err(|_| {
+        r.pending.clone()
+    };
+    let (head, body) = receive(&pending, id, rx, wait).map_err(|error| {
         omsi_launcher_lib::diagnostic_log::service(
             "WARN",
             "request",
             &format!(
-                "{command} #{id}: no reply after {} ms",
+                "{command} #{id}: {error} after {} ms",
                 started.elapsed().as_millis()
             ),
         );
-        "the preview helper did not answer".to_string()
+        error
     })?;
     if started.elapsed() >= Duration::from_secs(2) {
         omsi_launcher_lib::diagnostic_log::service(
@@ -249,4 +285,28 @@ pub fn release() {
         }
         end(&mut r.child);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expired_preview_request_does_not_keep_pending_sender() {
+        let pending: Pending = Arc::default();
+        let (tx, rx) = channel();
+        pending.lock().unwrap().insert(7, tx);
+        assert!(receive(&pending, 7, rx, Duration::ZERO).is_err());
+        assert!(pending.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reply_can_arrive_before_timeout() {
+        let pending: Pending = Arc::default();
+        let (tx, rx) = channel();
+        tx.send((json!({"ok": true}), vec![1, 2, 3])).unwrap();
+        let (head, bytes) = receive(&pending, 7, rx, Duration::ZERO).unwrap();
+        assert_eq!(head["ok"], true);
+        assert_eq!(bytes, vec![1, 2, 3]);
+    }
 }

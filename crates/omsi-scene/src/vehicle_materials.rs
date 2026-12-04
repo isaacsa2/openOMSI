@@ -195,6 +195,7 @@ pub(super) fn material_extra(
         tree: false,
         sway: None,
         moisture: 0.0,
+        wet_opt_in: false,
         transmap_declared: ov.iter().any(|o| o.transmap.is_some()),
         // (the last addressing command of the slot decides; the colour is given in bytes)
         border: ov
@@ -249,7 +250,7 @@ pub(super) fn emission_light(ov: &[&MaterialDef]) -> Option<omsi_render::Emissio
 }
 
 /// An sRGB value (0..1) as linear light.
-fn srgb_to_linear(c: f32) -> f32 {
+pub(super) fn srgb_to_linear(c: f32) -> f32 {
     if c <= 0.04045 {
         c / 12.92
     } else {

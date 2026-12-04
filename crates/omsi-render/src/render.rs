@@ -3,6 +3,8 @@
 
 use crate::*;
 
+mod transient;
+
 /// One single-sampled full-screen pass.
 pub(crate) fn post_pass(
     encoder: &mut wgpu::CommandEncoder,
@@ -212,6 +214,7 @@ impl Renderer {
         }
         i.visible = visible;
         if changed {
+            scene.update_active_film(instance);
             Self::mark_changed(scene, instance);
         }
     }
@@ -443,11 +446,7 @@ impl Renderer {
         // (the same device: the upscaler goes on, and Streamline on Vulkan could not start again;
         // without one in the new options it is dropped here, with its context and textures -
         // unless it is to be tried again, see `fall_back_without_upscaler`)
-        // (frame generation reads the depth, the motion and the pictures before the HUD at the
-        // window's present, after wgpu is done with them: its work is waited for before they go)
-        if let Some(g) = &self.frame_generation {
-            g.wait();
-        }
+        self.settle_frame_generation();
         let upscaler = self
             .temporal_runtime()
             .or_else(|| self.temporal_kept.take())
@@ -649,7 +648,7 @@ impl Renderer {
                     });
                     let view = texture.create_view(&Default::default());
                     // (z: where the panel starts in the window, for `fs_panel`)
-                    let params = [w as f32, height as f32, v.viewport[0] as f32, 0.0];
+                    let params = crate::pipelines::upscale::panel_params(w, height, v.viewport[0]);
                     let buf = buffer_init(
                         &self.device,
                         &self.queue,
@@ -1149,6 +1148,7 @@ impl Renderer {
         if plan.ground.active() {
             self.encode_ground(&mut enc.prepass, scene, &plan.ground, &mut timers);
         }
+        self.encode_glare_sight(&mut enc.prepass, scene, &f, vp_mat);
         if f.enhanced && f.lead_view && f.prepass_on && self.device_lost().is_none() {
             if let (Some(s), Some(ao)) = (self.tone.lamp_sight.as_mut(), self.targets.ao.as_ref()) {
                 s.encode(
@@ -1199,6 +1199,7 @@ impl Renderer {
         let puddles_on =
             self.encode_scene_reflections(&mut enc.picture, scene, &f, &plan, &cu, &mut timers);
         self.encode_fog_lamps(&mut enc.picture, scene, &f, vp_mat, puddles_on, &mut timers);
+        self.encode_temporal_glass_mask(&mut enc.picture, scene, &f, &plan);
         self.encode_temporal_late_motion(&mut enc.picture, scene, &f, &plan);
         self.encode_temporal_mask(&mut enc.picture, scene, &f, &plan);
         self.encode_rain_film(&mut enc.picture, scene, &f, &plan.rain_batches, puddles_on);
@@ -1305,20 +1306,22 @@ impl Renderer {
         lighting: &Lighting,
         rig: Option<&TripleScreen>,
     ) -> Result<Vec<u8>> {
-        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("offscreen"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: self.format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
+        let tex = self
+            .try_create_transient_texture(&wgpu::TextureDescriptor {
+                label: Some("offscreen"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            })
+            .context("offscreen image target could not be allocated on the GPU")?;
         let view = tex.create_view(&Default::default());
         // a picture on its own: the enhanced exposure is where the light puts it at once
         self.instant_exposure = true;
@@ -1355,12 +1358,14 @@ impl Renderer {
                 .block_copy_size(Some(aspect))
                 .context("unsupported readback format")?;
         let bpr = row_bytes.div_ceil(256) * 256;
-        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("readback"),
-            size: (bpr * height) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
+        let buf = self
+            .try_create_transient_buffer(&wgpu::BufferDescriptor {
+                label: Some("readback"),
+                size: (bpr * height) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            })
+            .context("image readback buffer could not be allocated on the GPU")?;
         let mut enc = self.device.create_command_encoder(&Default::default());
         enc.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
@@ -1420,6 +1425,8 @@ pub(crate) struct ToneMapping {
     /// OMSI_DEBUG_EXPOSURE: the adapted metering read back now and then, and logged.
     pub(crate) exposure_log: Option<ExposureLog>,
     pub(crate) lamp_sight: Option<LampSight>,
+    /// Enhanced, *Glow of lights*: how much of each lamp's corona is in sight, for its glare.
+    pub(crate) glare_sight: Option<GlareSight>,
     /// Enhanced lighting: its uniform, the sky table, the sampler both use, the reflection
     /// probe, the sky last computed and the exposure as it follows it.
     pub(crate) enh_buf: wgpu::Buffer,

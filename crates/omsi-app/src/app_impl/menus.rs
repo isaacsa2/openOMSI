@@ -67,6 +67,11 @@ impl App {
             self.menus.menu_edit_icao = false;
             self.menus.menu_edit = None;
         }
+        if self.menus.menu_edit_ws_host.is_some() {
+            crate::platform::text_input(self.window.as_deref(), false);
+            self.menus.menu_edit_ws_host = None;
+            self.menus.menu_edit = None;
+        }
         let was_open = self.menus.game_menu.take().is_some();
         self.menus.menu_top = None;
         if was_open {
@@ -584,6 +589,7 @@ impl App {
             }
             // (the game's own panels, by name for the plugins and the input script)
             "view_editor" => crate::game_panels::view_editor::open(self),
+            "setvars" => crate::game_panels::setvar_editor::open(self),
             "refresh_now" => crate::admin::refresh_for_the_time(self),
             "mirror_hud_edit" => {
                 self.close_game_menu();
@@ -597,6 +603,7 @@ impl App {
             "quick_menu" => crate::game_panels::quick_menu::toggle(self),
             "driver" => self.open_list(crate::game_lists::ListKind::Drivers),
             "number" => self.open_list(crate::game_lists::ListKind::Numbers),
+            "plate" => self.open_list(crate::game_lists::ListKind::Plates),
             "livery" => self.open_list(crate::game_lists::ListKind::Liveries),
             "dest" => self.open_list(crate::game_lists::ListKind::Destinations),
             "hof" => self.open_list(crate::game_lists::ListKind::Hofs),
@@ -612,6 +619,10 @@ impl App {
             "info" => {
                 self.set_info_bar(!self.menus.info_bar);
                 self.close_game_menu();
+            }
+            "police" => {
+                self.close_game_menu();
+                self.call_police();
             }
             "refuel" | "wash" | "repair" => {
                 self.close_game_menu();
@@ -711,6 +722,10 @@ impl crate::App {
         let mut at = 1;
         if self.session.on_foot.is_some() && self.player.is_some() {
             v.insert(at, ("tobus", "Back to my bus".into(), None));
+            at += 1;
+        }
+        if self.player.is_some() && self.menus.game_panels.accident_open {
+            v.insert(at, ("police", "Call the police".into(), None));
             at += 1;
         }
         // without a bus of one's own: no line to drive

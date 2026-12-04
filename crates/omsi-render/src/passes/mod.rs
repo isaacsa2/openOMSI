@@ -25,6 +25,8 @@ pub(crate) use ground::GroundPlan;
 pub(crate) use headlamp_shadow::{
     HEADLAMP_SHADOW_REACH, VehicleBox, headlamp_shadow, own_headlamp,
 };
+#[cfg(test)]
+pub(crate) use setup::glass_picture_needed;
 pub(crate) use shadow::{CabinMotion, LampTiles};
 pub(crate) use shadow_plan::ShadowPlan;
 
@@ -155,6 +157,8 @@ pub(crate) struct FrameCtx<'a> {
     pub width: u32,
     pub height: u32,
     pub vanilla_fxaa: bool,
+    /// Driving motion blur of this frame (0 off .. 1 at full strength).
+    pub motion_blur: f32,
     pub glass_on: bool,
     pub scaled: bool,
     pub scene_target: Option<(wgpu::TextureView, wgpu::BindGroup)>,

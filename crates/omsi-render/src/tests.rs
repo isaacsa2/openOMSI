@@ -1,8 +1,62 @@
 use super::*;
+use crate::passes::glass_picture_needed;
 
 mod classic_spot;
 mod depth_metadata;
 mod freetex_reload;
+
+/// The washer can wet a windscreen on a dry day. The film then has to be drawn over a copy
+/// of the clean frame; with no rain or road wetness to ask for one it fell back to the sky's
+/// irradiance and showed a pale rectangle (#4222).
+#[test]
+fn a_washed_pane_gets_a_glass_picture_without_rain() {
+    assert!(!glass_picture_needed(0.0, 0.0, false));
+    assert!(glass_picture_needed(0.002, 0.0, false));
+    assert!(glass_picture_needed(0.0, 0.03, false));
+    assert!(glass_picture_needed(0.0, 0.0, true));
+
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = wgpu::Backends::NOOP;
+    desc.backend_options.noop = wgpu::NoopBackendOptions { enable: true };
+    let renderer = pollster::block_on(Renderer::new_with(
+        &wgpu::Instance::new(desc),
+        None,
+        Some(wgpu::TextureFormat::Rgba8UnormSrgb),
+        RenderOptions {
+            msaa: 1,
+            render_scale: 1.0,
+            ..Default::default()
+        },
+    ))
+    .expect("noop renderer");
+    let mut scene = renderer.new_scene();
+    let mesh = renderer.add_mesh(
+        &mut scene,
+        &MeshData {
+            positions: vec![Vec3::ZERO, Vec3::X, Vec3::Y],
+            normals: vec![Vec3::Z; 3],
+            uvs: vec![glam::Vec2::ZERO; 3],
+            indices: vec![0, 1, 2],
+            ranges: vec![(0, 3, 0)],
+            ..Default::default()
+        },
+    );
+    let mat = renderer.add_material(&mut scene, None, AlphaMode::Blend, [1.0; 4], true);
+    scene.materials[mat].uniform.emissive[3] = 2.0;
+    let plain = renderer.add_material(&mut scene, None, AlphaMode::Opaque, [1.0; 4], true);
+    let inst = renderer.add_instance(&mut scene, mesh, DVec3::ZERO, Mat4::IDENTITY, vec![mat]);
+    assert!(scene.has_film());
+    renderer.set_material(&mut scene, inst, 0, plain);
+    assert!(!scene.has_film());
+    renderer.set_material(&mut scene, inst, 0, mat);
+    assert!(scene.has_film());
+    renderer.set_params(&mut scene, inst, &[0.0], true, &[]);
+    assert!(!scene.has_film());
+    renderer.set_params(&mut scene, inst, &[0.5], true, &[]);
+    assert!(scene.has_film());
+    renderer.set_params(&mut scene, inst, &[0.5], false, &[]);
+    assert!(!scene.has_film());
+}
 
 /// The night meter takes the street the picture shows: from 30 m over a lot lit by a
 /// grid of street lamps, looking down at it, the eye adapts to the lit lot - not, as
@@ -849,7 +903,8 @@ fn msaa_depth_prepass_preserves_layered_surfaces() {
     let base = renderer.add_terrain_material(&mut scene, None, None, None, 1.0, None, 1.0);
     let ground = quad(&renderer, &mut scene, 0.0, base);
     scene.instances[ground].render_phase = RenderPhase::Terrain;
-    let paint = renderer.add_terrain_layer_material(&mut scene, None, mask, None, 1.0, None, 1.0);
+    let paint =
+        renderer.add_terrain_layer_material(&mut scene, None, mask, None, 1.0, None, 1.0, false);
     let layer = quad(&renderer, &mut scene, 0.0, paint);
     scene.instances[layer].ground_layer = true;
     scene.instances[layer].render_phase = RenderPhase::Terrain;
@@ -1132,6 +1187,7 @@ fn terrain_paint_fast_path_preserves_composition() {
                 8.0,
                 None,
                 1.0,
+                false,
             );
             paint_materials.push(mat);
             let layer = quad(&renderer, &mut scene, [-6.0, 6.0, -6.0, 6.0], 0.0, mat);
@@ -1181,19 +1237,20 @@ fn terrain_paint_fast_path_preserves_composition() {
                 .unwrap();
             let pp = renderer.hdr_pass.as_mut().unwrap();
             let mut saved = Vec::new();
-            for variant in 0..4 {
-                let original = pp.pipelines[PIPE_BLEND_NO_WRITE as usize * 4 + variant].clone();
-                saved.push(std::mem::replace(
-                    &mut pp.pipelines[PIPE_TERRAIN_PAINT as usize * 4 + variant],
-                    original,
-                ));
+            for (no_pbr, dirt) in [(false, true), (true, false), (true, true)] {
+                for (cull, surface) in [(false, false), (false, true), (true, false), (true, true)]
+                {
+                    let slot = |kind| pipe_code(kind, no_pbr, dirt, cull, surface) as usize;
+                    let original = pp.pipelines[slot(PIPE_BLEND_NO_WRITE)].clone();
+                    let paint = slot(PIPE_TERRAIN_PAINT);
+                    saved.push((paint, std::mem::replace(&mut pp.pipelines[paint], original)));
+                }
             }
             let expected = renderer
                 .render_to_image(&mut scene, 64, 64, &camera, &lighting)
                 .unwrap();
-            for (variant, pipeline) in saved.into_iter().enumerate() {
-                renderer.hdr_pass.as_mut().unwrap().pipelines
-                    [PIPE_TERRAIN_PAINT as usize * 4 + variant] = pipeline;
+            for (slot, pipeline) in saved {
+                renderer.hdr_pass.as_mut().unwrap().pipelines[slot] = pipeline;
             }
             let delta = actual
                 .iter()
@@ -2081,13 +2138,16 @@ mod fog;
 mod fsr;
 mod instance_layout;
 mod lamp_shadows;
+mod late_motion;
 mod light;
 mod light_grid;
 mod light_maps;
 mod long_road;
 mod more;
 mod night_coverage;
+mod own_light;
 mod pbr_maps;
+mod pipe_codes;
 mod prepass_reach;
 mod rebuild;
 mod snow_track_field;
