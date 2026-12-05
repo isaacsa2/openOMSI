@@ -89,7 +89,7 @@ fn fs_shadow(in: ShadowIn) {
 // This writes a private hit-depth texture after colour compositing; ordinary depth and
 // AO still leave glass transparent. Reject absent/fully faded layers and texture holes.
 @fragment
-fn fs_puddle_glass_depth(in: FsIn) {
+fn fs_puddle_glass_depth(in: DepthIn) {
     // From the cabin we see the street through our own pane. Treating that pane as
     // an SSR hit terminates every ray at the window instead of the outside vehicle.
     if (inside_vehicle(camera.cam_pos.xyz) * near_player_vehicle(in.world) > 0.5) {
@@ -176,11 +176,14 @@ fn cutout_coverage(uv: vec2<f32>, params: vec4<f32>, bias: f32, fade: f32) {
     // paint/gloss value rather than coverage (vehicle bodies use values such as 0.03). Only
     // alpha-test materials use diffuse alpha as a cutout; blended bodies are solid unless a
     // real transmap supplies coverage.
-    var a = select(diffuse_border(textureSampleBias(t_diffuse, s_diffuse, duv, bias), duv).a, 1.0, material.params.x > 1.5 && material.params.z < 0.5);
+    var a = 1.0;
     if (material.params.z > 0.5) {
         // (the transmap stays where it is: [texcoordtransX/Y] only moves the diffuse stage)
-        let tm = sample_transmap_bias(tex_address(uv - params.zw), bias);
-        a = select(1.0, tm.a, material.params.w > 0.5);
+        if (material.params.w > 0.5) {
+            a = sample_transmap_bias(tex_address(uv - params.zw), bias).a;
+        }
+    } else if (material.params.x <= 1.5) {
+        a = diffuse_border(textureSampleBias(t_diffuse, s_diffuse, duv, bias), duv).a;
     }
     if (a * fade < ALPHA_REF) {
         discard;
@@ -191,7 +194,7 @@ fn cutout_coverage(uv: vec2<f32>, params: vec4<f32>, bias: f32, fade: f32) {
 // Once the surface phases are complete, only fully covered diffuse pixels occlude
 // later scenery. The transparent borders must not become invisible depth walls.
 @fragment
-fn fs_surface_depth(in: FsIn) -> @location(0) vec4<f32> {
+fn fs_surface_depth(in: DepthIn) -> @location(0) vec4<f32> {
     let a = diffuse_border(textureSampleBias(t_diffuse, s_diffuse, tex_address(in.uv), camera.lod.x), in.uv).a
         * material.color.a * in.params.x;
     if (a < 0.999) {

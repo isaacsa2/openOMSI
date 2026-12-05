@@ -169,10 +169,20 @@ impl SceneBase {
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
                     module: &self.shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(if fs == "fs_surface_depth" {
+                        "vs_depth"
+                    } else if fs.starts_with("fs_enhanced") {
+                        "vs_enhanced_main"
+                    } else {
+                        "vs_main"
+                    }),
                     buffers: &[self.vertex_layout.clone()],
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: self.trees,
+                        constants: if fs == "fs_surface_depth" {
+                            &[]
+                        } else {
+                            self.trees
+                        },
                         ..Default::default()
                     },
                 },
@@ -234,8 +244,7 @@ impl SceneBase {
 
     /// Whether the pipeline at `index` is compiled with its own shader: the one with the PBR
     /// code and the road dirt always; those without the PBR code (see `pipe_code`), with and
-    /// without the road dirt, only where `plain` (the entry point shades with 09_vanilla.wgsl
-    /// alone) and the kind shades (not the depth-only surface kind). The other slots share
+    /// without the road dirt, only where `plain` (the entry point supports material specialization) and the kind shades (not the depth-only surface kind). The other slots share
     /// their `twin_of`.
     pub(crate) fn compiled_at(index: usize, plain: bool) -> bool {
         let pipe = index as u8;
@@ -278,7 +287,8 @@ impl SceneBase {
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
                     module: &self.shader,
-                    entry_point: Some("vs_main"),
+                    // The albedo pass only needs position, UV and instance coverage.
+                    entry_point: Some("vs_depth"),
                     buffers: &[self.vertex_layout.clone()],
                     compilation_options: Default::default(),
                 },
