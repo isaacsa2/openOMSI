@@ -172,7 +172,9 @@ mod tests {
     fn a_light_mapped_surface_keeps_addsmooths_day_night_factor() {
         let shader = super::ENHANCED.replace("\r\n", "\n");
         let lightmap = shader
-            .split_once("if (material.params2.x > 0.5 && !terrain && !glass) {")
+            .split_once(
+                "if (material.params2.x > 0.5 && !terrain && !glass && in.params2.x > 0.0) {",
+            )
             .expect("the enhanced shader must have a light-map branch")
             .1
             .split_once("    if (material.emissive.w < -1.5) {")
@@ -229,7 +231,7 @@ mod tests {
         assert_eq!(from_parts, compiled, "the part list must assemble ENHANCED");
         assert_eq!(
             (from_parts.len(), fnv1a(&from_parts)),
-            (160445, 5481619398576432445)
+            (163697, 2018894042311083171)
         );
     }
 
@@ -286,7 +288,7 @@ mod tests {
     #[test]
     fn wet_film_classification_excludes_glass_terrain_and_nodirt_slots() {
         let shader = super::ENHANCED.replace("\r\n", "\n");
-        let guard = "if (enh.dirt_n.x > 0.5 && in.params2.w < -500.0 && !terrain && (u32(material.params2.w + 0.5) & 32u) == 0u) {";
+        let guard = "if (DIRT && enh.dirt_n.x > 0.5 && in.params2.w < -500.0 && !terrain && (u32(material.params2.w + 0.5) & 32u) == 0u) {";
         let hits = shader
             .match_indices(guard)
             .map(|(i, _)| i)
@@ -404,6 +406,7 @@ mod tests {
     /// And no road dirt deep inside the body on what does not face out of it (#4536).
     /// And the RICH override: a material without PBR data or glass takes the plain shading.
     /// And the DIRT override: the plain shading leaves out the road dirt off a vehicle part.
+    /// And classic puddle captures leave Enhanced-only textures out.
     /// (with Unix line ends: a Windows checkout may turn the parts' into CRLF, as it did the
     /// single files', and the 0.2.31 release's Windows test failed on that alone)
     #[test]
@@ -412,10 +415,10 @@ mod tests {
             super::SCENE.replace("\r\n", "\n"),
             super::ENHANCED.replace("\r\n", "\n"),
         );
-        assert_eq!((scene.len(), fnv1a(&scene)), (182702, 11084412007765149095));
+        assert_eq!((scene.len(), fnv1a(&scene)), (186490, 7327488983500912663));
         assert_eq!(
             (enhanced.len(), fnv1a(&enhanced)),
-            (160445, 5481619398576432445)
+            (163697, 2018894042311083171)
         );
     }
 }
