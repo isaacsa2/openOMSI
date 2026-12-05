@@ -527,6 +527,13 @@ fn device_features(
     };
     if omsi_cfg::flags::OMSI_GPU_TIMERS.is_set() {
         required_features |= adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+        if omsi_cfg::flags::OMSI_GPU_TIMERS.is_set()
+            && omsi_cfg::flags::OMSI_GPU_TIMERS_SECTIONS.is_set()
+        {
+            required_features |= adapter.features()
+                & (wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+                    | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES);
+        }
     }
     // (FSR 3 on Vulkan picks its 16 bit shaders by what the card has, not what the device enabled)
     if info.backend == wgpu::Backend::Vulkan
