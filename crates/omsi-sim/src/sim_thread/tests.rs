@@ -14,31 +14,66 @@ fn sim_state_is_send() {
 
 #[test]
 fn thread_and_inline_give_the_same() {
-    let th = SimThread::spawn().unwrap();
     let step = |v: &mut Vec<u32>| {
         for k in 0..1000 {
             v.push(k * 3 + 1);
         }
     };
-    let (a, _, _) = th.start(Vec::new(), step).join();
-    let (b, _, _) = SimThread::inline(Vec::new(), step).join();
+    let mut th = SimThread::spawn(step).unwrap();
+    let (a, _, _) = th.start(Vec::new()).join(Some(&mut th));
+    let (b, _, _) = InFlight::inline(Vec::new(), step).join(None);
     assert_eq!(a, b);
-    // one after the other, in order
+    // The same request and result queues are used over successive frames.
     let mut v = vec![0u64];
-    for k in 1..50u64 {
-        v = th.start(v, move |v| v.push(k)).join().0;
+    let mut th = SimThread::spawn(|v: &mut Vec<u64>| {
+        v.push(v.len() as u64);
+    })
+    .unwrap();
+    for _ in 1..50 {
+        v = th.start(v).join(Some(&mut th)).0;
     }
     assert_eq!(v, (0..50).collect::<Vec<_>>());
 }
 
 #[test]
 fn a_panic_comes_back_at_join() {
-    let th = SimThread::spawn().unwrap();
-    let f = th.start(1u32, |_| panic!("step failed"));
-    let r = std::panic::catch_unwind(AssertUnwindSafe(|| f.join()));
+    let mut th = SimThread::spawn(|v: &mut u32| {
+        assert_ne!(*v, 1, "step failed");
+        *v += 1;
+    })
+    .unwrap();
+    let f = th.start(1u32);
+    let r = std::panic::catch_unwind(AssertUnwindSafe(|| f.join(Some(&mut th))));
     assert!(r.is_err());
-    // and the thread goes on
-    assert_eq!(th.start(2u32, |v| *v += 1).join().0, 3);
+    // and the same worker and result queue go on
+    assert_eq!(th.start(2u32).join(Some(&mut th)).0, 3);
+}
+
+#[test]
+fn dropping_a_worker_with_an_uncollected_result_finishes() {
+    let mut th = SimThread::spawn(|v: &mut u32| *v += 1).unwrap();
+    let _ = th.start(1);
+    drop(th);
+}
+
+#[test]
+fn pending_traffic_buffers_are_reused() {
+    let mut p = Pipeline::default();
+    let mut sim = empty_traffic();
+    for _ in 0..8 {
+        p.owe_traffic(0.01, None);
+    }
+    let capacity = p.owed.capacity();
+    let address = p.owed.as_ptr();
+    p.start(Some(&mut sim), None, None);
+    p.join(Some(&mut sim), None);
+    assert!(p.owed.is_empty());
+    assert_eq!(p.owed.capacity(), capacity);
+    assert_eq!(p.owed.as_ptr(), address);
+    p.owe_traffic(0.01, None);
+    p.start(Some(&mut sim), None, None);
+    p.join(Some(&mut sim), None);
+    assert_eq!(p.owed.as_ptr(), address);
 }
 
 #[test]
