@@ -1,5 +1,5 @@
 //! The simulation's own thread, pipelined with the picture (the game's `sim_thread` setting,
-//! on by default; `OMSI_SIM_THREAD=0` / `=1` over it - see `set_enabled`).
+//! off by default; `OMSI_SIM_THREAD=0` / `=1` over it - see `set_enabled`).
 //!
 //! The window's frame runs its stages one after the other on the main thread (`WINDOW_FRAME`;
 //! the simulation's once per tick of the fixed step, see `tick`), so a frame costs the
@@ -45,22 +45,21 @@ use crate::scenery::SceneryState;
 use crate::world_data::WorldData;
 use std::sync::Arc;
 
-type Job = Box<dyn FnOnce() + Send>;
-
-/// One persistent thread ("sim") the simulation's steps run on, one at a time.
-pub struct SimThread {
-    jobs: Option<mpsc::SyncSender<Job>>,
-    handle: Option<std::thread::JoinHandle<()>>,
-}
-
-/// What a step's job sends back: the state, how long the step took, and its panic, if it
-/// panicked (raised again on the main thread at `join`, as it would have been inline).
+/// What a step sends back: its state, elapsed time and any panic.
 type Outcome<T> = (T, f64, Option<Box<dyn std::any::Any + Send>>);
 
-/// A step under way (or made inline): `join` gives back its state.
-pub enum InFlight<T> {
+/// One persistent worker with a fixed step and reusable request/result channels.
+struct SimThread<T> {
+    jobs: Option<mpsc::SyncSender<T>>,
+    results: mpsc::Receiver<Outcome<T>>,
+    handle: Option<std::thread::JoinHandle<()>>,
+    step: fn(&mut T),
+    busy: bool,
+}
+
+enum InFlight<T> {
     Done(Outcome<T>),
-    Thread(mpsc::Receiver<Outcome<T>>),
+    Thread,
 }
 
 fn run_step<T>(mut state: T, step: impl FnOnce(&mut T)) -> Outcome<T> {
@@ -69,53 +68,51 @@ fn run_step<T>(mut state: T, step: impl FnOnce(&mut T)) -> Outcome<T> {
     (state, t.elapsed().as_secs_f64(), panic)
 }
 
-impl SimThread {
-    pub fn spawn() -> std::io::Result<SimThread> {
-        // (one job at a time: the slot holds the next while one runs, never more)
-        let (tx, rx) = mpsc::sync_channel::<Job>(1);
+impl<T: Send + 'static> SimThread<T> {
+    fn spawn(step: fn(&mut T)) -> std::io::Result<Self> {
+        let (jobs, rx) = mpsc::sync_channel::<T>(1);
+        let (tx, results) = mpsc::sync_channel(1);
         let handle = std::thread::Builder::new()
             .name("sim".into())
             .spawn(move || {
-                for job in rx {
-                    job();
+                for state in rx {
+                    if tx.send(run_step(state, step)).is_err() {
+                        break;
+                    }
                 }
             })?;
-        Ok(SimThread {
-            jobs: Some(tx),
+        Ok(Self {
+            jobs: Some(jobs),
+            results,
             handle: Some(handle),
+            step,
+            busy: false,
         })
     }
 
-    /// `step` on `state`, on the sim thread; `InFlight::join` gives the state back.
-    pub fn start<T: Send + 'static>(
-        &self,
-        state: T,
-        step: impl FnOnce(&mut T) + Send + 'static,
-    ) -> InFlight<T> {
-        let (tx, rx) = mpsc::sync_channel(1);
-        let job: Job = Box::new(move || {
-            let _ = tx.send(run_step(state, step));
-        });
-        match self.jobs.as_ref().map(|j| j.send(job)) {
-            Some(Ok(())) => InFlight::Thread(rx),
-            // (the thread is gone: the step runs here, as without the switch)
-            Some(Err(mpsc::SendError(job))) => {
-                job();
-                InFlight::Thread(rx)
+    fn start(&mut self, state: T) -> InFlight<T> {
+        assert!(!self.busy, "only one simulation job may be in flight");
+        match self.jobs.as_ref().expect("live job queue").send(state) {
+            Ok(()) => {
+                self.busy = true;
+                InFlight::Thread
             }
-            None => unreachable!("the sim thread's queue lives as long as it"),
+            Err(mpsc::SendError(state)) => InFlight::Done(run_step(state, self.step)),
         }
     }
 
-    /// `step` on `state` right here, on the caller's thread: the same code without the thread.
-    pub fn inline<T>(state: T, step: impl FnOnce(&mut T)) -> InFlight<T> {
-        InFlight::Done(run_step(state, step))
+    fn receive(&mut self) -> Outcome<T> {
+        assert!(self.busy, "no simulation job in flight");
+        self.busy = false;
+        self.results
+            .recv()
+            .expect("the sim thread sends every step's state back")
     }
 }
 
-impl Drop for SimThread {
+impl<T> Drop for SimThread<T> {
     fn drop(&mut self) {
-        // the queue closed, the thread ends after its job (if any)
+        // At most one outstanding result fits in the queue, even without a join.
         self.jobs = None;
         if let Some(h) = self.handle.take() {
             let _ = h.join();
@@ -123,16 +120,16 @@ impl Drop for SimThread {
     }
 }
 
-impl<T> InFlight<T> {
-    /// The state back, once its step is made, with the seconds the step took and the
-    /// seconds this call waited for it. A step that panicked panics here.
-    pub fn join(self) -> (T, f64, f64) {
+impl<T: Send + 'static> InFlight<T> {
+    fn inline(state: T, step: impl FnOnce(&mut T)) -> Self {
+        Self::Done(run_step(state, step))
+    }
+
+    fn join(self, thread: Option<&mut SimThread<T>>) -> (T, f64, f64) {
         let t = Instant::now();
         let (state, secs, panic) = match self {
-            InFlight::Done(o) => o,
-            InFlight::Thread(rx) => rx
-                .recv()
-                .expect("the sim thread sends every step's state back"),
+            Self::Done(o) => o,
+            Self::Thread => thread.expect("live sim worker").receive(),
         };
         if let Some(p) = panic {
             resume_unwind(p);
@@ -246,7 +243,7 @@ pub struct Joined {
 /// under way on it.
 #[derive(Default)]
 pub struct Pipeline {
-    thread: Option<SimThread>,
+    thread: Option<SimThread<SimJob>>,
     /// The traffic stage's steps (one a tick), while they wait for the picture.
     owed: Vec<OwedStep>,
     /// The scripted stage's step, while it waits for the picture.
@@ -435,14 +432,16 @@ impl Pipeline {
             .map_or(0.0, |t| (now - t).as_secs_f32());
         self.lag.note(self.owed_secs(), frame_secs);
         let mut job = SimJob::default();
-        let owed = std::mem::take(&mut self.owed);
-        if let (false, Some(sim)) = (owed.is_empty(), sim) {
+        if let (false, Some(sim)) = (self.owed.is_empty(), sim) {
+            let owed = std::mem::take(&mut self.owed);
             let mut out = self
                 .stand_in
                 .take()
                 .unwrap_or_else(|| Box::new(empty_traffic()));
             std::mem::swap(sim, &mut *out);
             job.traffic = Some((out, owed));
+        } else {
+            self.owed.clear();
         }
         if let (Some(step), Some(scenery)) = (self.owed_scenery.take(), scenery) {
             job.scenery = Some((std::mem::take(scenery), step));
@@ -457,15 +456,14 @@ impl Pipeline {
             return people;
         }
         if self.thread.is_none() {
-            match SimThread::spawn() {
+            match SimThread::spawn(SimJob::run) {
                 Ok(th) => self.thread = Some(th),
                 Err(e) => log::warn!("sim thread: not started ({e}); its steps run in the frame"),
             }
         }
-        let run = |job: &mut SimJob| job.run();
-        self.out = Some(match self.thread.as_ref() {
-            Some(th) => th.start(job, run),
-            None => SimThread::inline(job, run),
+        self.out = Some(match self.thread.as_mut() {
+            Some(th) => th.start(job),
+            None => InFlight::inline(job, SimJob::run),
         });
         people
     }
@@ -481,8 +479,12 @@ impl Pipeline {
         let Some(f) = self.out.take() else {
             return (Joined::default(), None);
         };
-        let (job, _, waited) = f.join();
-        if let Some((mut back, _)) = job.traffic {
+        let (job, _, waited) = f.join(self.thread.as_mut());
+        if let Some((mut back, mut owed)) = job.traffic {
+            owed.clear();
+            if self.owed.is_empty() {
+                self.owed = owed;
+            }
             match sim {
                 Some(sim) => {
                     std::mem::swap(sim, &mut *back);
@@ -502,8 +504,12 @@ impl Pipeline {
                 None => log::warn!("sim thread: the scenery went away while it was stepped"),
             }
         }
-        let people = job.people.map(|(p, owed, took)| {
+        let people = job.people.map(|(p, mut owed, took)| {
             let dt = owed.iter().map(|o| o.dt).sum();
+            owed.clear();
+            if self.owed_people.is_empty() {
+                self.owed_people = owed;
+            }
             self.people_stepped = Some(PeopleStepped {
                 took,
                 dt,
