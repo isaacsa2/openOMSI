@@ -146,6 +146,7 @@ impl<T> InFlight<T> {
 struct OwedStep {
     dt: f32,
     player: Option<PlayerBox>,
+    scripts_due: bool,
 }
 
 /// The light programs' state as the scenery scripts read it: (`TrafficLightPhase`,
@@ -204,6 +205,7 @@ impl SimJob {
                 .as_mut()
                 .and_then(|(sim, owed)| owed.get(k).map(|o| (sim, o)))
             {
+                owed.0.scripts_due = owed.1.scripts_due;
                 owed.0.advance(owed.1.dt, owed.1.player);
             }
             let after_traffic = Instant::now();
@@ -358,9 +360,14 @@ impl Pipeline {
     }
 
     /// The traffic stage's step of a tick, left to be made with the picture (`dt` of the
-    /// tick, the player's box as the stage saw it). The frame's ticks are made in their order.
-    pub fn owe_traffic(&mut self, dt: f32, player: Option<PlayerBox>) {
-        self.owed.push(OwedStep { dt, player });
+    /// tick, the player's box and the script-update decision as the stage saw them).
+    /// The frame's ticks are made in their order, including the inline script cadence.
+    pub fn owe_traffic(&mut self, dt: f32, player: Option<PlayerBox>, scripts_due: bool) {
+        self.owed.push(OwedStep {
+            dt,
+            player,
+            scripts_due,
+        });
     }
 
     pub fn traffic_behind(&self, behind: f32) -> f32 {
