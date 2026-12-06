@@ -148,6 +148,10 @@ impl SceneBase {
         film: bool,
     ) -> wgpu::RenderPipeline {
         let use_alpha_to_coverage = alpha_to_coverage && samples > 1;
+        let opaque = blend.is_none()
+            && !alpha_to_coverage
+            && fs != "fs_surface_depth"
+            && !crate::gl_backend();
         let constants: Vec<(&str, f64)> = [
             ("ALPHA_TEST", if alpha_to_coverage { 1.0 } else { 0.0 }),
             (
@@ -162,6 +166,7 @@ impl SceneBase {
         .chain((!pbr).then_some(("RICH", 0.0)))
         .chain((!dirt).then_some(("DIRT", 0.0)))
         .chain(film.then_some(("FILM", 1.0)))
+        .chain(opaque.then_some(("OPAQUE_SCENE", 1.0)))
         .chain(self.trees.iter().copied())
         .collect();
         compile_pipeline(
@@ -171,10 +176,20 @@ impl SceneBase {
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
                     module: &self.shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(if fs == "fs_surface_depth" {
+                        "vs_depth"
+                    } else if fs.starts_with("fs_enhanced") {
+                        "vs_enhanced_main"
+                    } else {
+                        "vs_main"
+                    }),
                     buffers: &[self.vertex_layout.clone()],
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: self.trees,
+                        constants: if fs == "fs_surface_depth" {
+                            &[]
+                        } else {
+                            self.trees
+                        },
                         ..Default::default()
                     },
                 },
@@ -280,7 +295,8 @@ impl SceneBase {
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
                     module: &self.shader,
-                    entry_point: Some("vs_main"),
+                    // The albedo pass only needs position, UV and instance coverage.
+                    entry_point: Some("vs_depth"),
                     buffers: &[self.vertex_layout.clone()],
                     compilation_options: Default::default(),
                 },
