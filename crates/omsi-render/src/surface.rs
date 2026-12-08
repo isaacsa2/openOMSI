@@ -259,6 +259,14 @@ impl<'w> SurfaceState<'w> {
         config.height = height.max(1);
         if own.is_none() {
             configure_surface(&surface, &renderer.device, &config)?;
+            if let Some(adapter) = renderer.adapter.as_ref() {
+                log::info!(
+                    "surface: requested {:?}, supported {:?}, frame latency {}",
+                    config.present_mode,
+                    surface.get_capabilities(adapter).present_modes,
+                    config.desired_maximum_frame_latency
+                );
+            }
         }
         Ok(SurfaceState {
             surface: std::mem::ManuallyDrop::new(surface),

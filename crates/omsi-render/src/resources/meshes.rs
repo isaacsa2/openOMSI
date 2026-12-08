@@ -23,6 +23,8 @@ pub struct GpuMesh {
     pub ranges: Vec<(u32, u32, u32)>,
     pub bounds_center: Vec3,
     pub bounds_radius: f32,
+    /// Local box half-extents for tighter optional vehicle frustum rejection.
+    pub(crate) bounds_half_extents: Vec3,
     /// Back faces are culled (a content mesh, see `MeshData::one_sided`).
     pub one_sided: bool,
     /// Source asset for the optional draw-cost audit.
@@ -307,6 +309,9 @@ impl MeshPage {
         let flats = crate::scene::overlay::mesh_flats(data);
         let duplicate_surface_slots = crate::scene::overlay::duplicate_support_slots(data, &flats);
         let (center, radius) = mesh_bounds(data);
+        let half_extents = data.positions.iter().fold(Vec3::ZERO, |half, &p| {
+            half.max((p - center).abs())
+        });
         GpuMesh {
             vertex_buf: self.vertex.clone(),
             index_buf: self.index.clone(),
@@ -321,6 +326,7 @@ impl MeshPage {
             ranges: data.ranges.clone(),
             bounds_center: center,
             bounds_radius: radius,
+            bounds_half_extents: half_extents,
             one_sided: data.one_sided,
             source: None,
             flats,
@@ -346,6 +352,7 @@ impl GpuMesh {
             ranges: Vec::new(),
             bounds_center: Vec3::ZERO,
             bounds_radius: 0.0,
+            bounds_half_extents: Vec3::ZERO,
             one_sided: false,
             duplicate_surface_slots: Vec::new(),
             source: None,
@@ -529,7 +536,8 @@ impl Renderer {
         }
         if !positions.is_empty() {
             m.bounds_center = (lo + hi) * 0.5;
-            m.bounds_radius = (hi - m.bounds_center).length();
+            m.bounds_half_extents = (hi - m.bounds_center).abs();
+            m.bounds_radius = m.bounds_half_extents.length();
             Self::mesh_bounds_changed(scene, id);
         }
         if had_depth_planes && !scene.dirty {
