@@ -36,3 +36,32 @@ fn compact_gl_overrides_keep_shader_declared_values() {
         }
     }
 }
+
+/// The A/B variants change only their requested compile-time constants.
+#[test]
+fn classic_shader_diagnostics_validate() {
+    use wgpu::naga;
+    let source = scene_shader_for(false, ArrayPath::Storage);
+    assert_eq!(
+        specialize_classic_features(source.clone(), false, false),
+        source
+    );
+    for (no_pbr, no_solar) in [(true, false), (false, true), (true, true)] {
+        let variant = specialize_classic_features(source.clone(), no_pbr, no_solar);
+        assert!(variant.contains(&format!(
+            "const CLASSIC_PBR_ENABLED: bool = {};",
+            !no_pbr
+        )));
+        assert!(variant.contains(&format!(
+            "const CLASSIC_SOLAR_SAMPLING: bool = {};",
+            !no_solar
+        )));
+        let module = naga::front::wgsl::parse_str(&variant).expect("classic A/B shader");
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .expect("classic A/B shader must validate");
+    }
+}

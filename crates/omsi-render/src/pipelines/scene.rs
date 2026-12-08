@@ -38,6 +38,24 @@ fn compact_gl_constants(constants: &mut Vec<(&str, f64)>) {
     });
 }
 
+// Compile-time A/B switches: material upload and shadow-map rendering
+// remain unchanged. Enhanced uses its own shading entry points.
+fn specialize_classic_features(mut source: String, no_pbr: bool, no_solar: bool) -> String {
+    if no_pbr {
+        source = source.replace(
+            "const CLASSIC_PBR_ENABLED: bool = true;",
+            "const CLASSIC_PBR_ENABLED: bool = false;",
+        );
+    }
+    if no_solar {
+        source = source.replace(
+            "const CLASSIC_SOLAR_SAMPLING: bool = true;",
+            "const CLASSIC_SOLAR_SAMPLING: bool = false;",
+        );
+    }
+    source
+}
+
 impl SceneBase {
     /// `omit_enhanced`: the camera group without the enhanced path's textures (see
     /// `camera_layout_entries`).
@@ -63,14 +81,12 @@ impl SceneBase {
         } else {
             scene_shader_source(GL_BACKEND.load(std::sync::atomic::Ordering::Relaxed))
         };
-        let source = if classic_only {
-            source.replace(
-                "const CLASSIC_PBR_ENABLED: bool = true;",
-                "const CLASSIC_PBR_ENABLED: bool = false;",
-            )
-        } else {
-            source
-        };
+        let no_pbr = omsi_cfg::flags::OMSI_CLASSIC_NO_PBR_SHADER.is_set();
+        let no_solar = omsi_cfg::flags::OMSI_CLASSIC_NO_SOLAR_SAMPLING.is_set();
+        if no_pbr || no_solar {
+            log::info!("renderer: classic shader A/B: no PBR={no_pbr}, no solar sampling={no_solar}");
+        }
+        let source = specialize_classic_features(source, classic_only || no_pbr, no_solar);
         let shader = compile_shader(
             device,
             wgpu::ShaderModuleDescriptor {

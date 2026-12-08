@@ -431,6 +431,8 @@ Each check logs what it finds while the map loads or the bus drives.
 | `OMSI_CHECK_WALLS` | flag | Check: everybody inside a bus who stands away from its walkways. |
 | `OMSI_CHECK_WHEELS` | flag | Map check: probe the ground along every lane's wheel tracks (invisible walls, humps, holes). |
 | `OMSI_CLICK_ALL` | flag | Check: aim at every clickable item of the cab and report which one would actually be operated. |
+| `OMSI_CLASSIC_NO_PBR_SHADER` | flag | A/B: compile out classic PBR lighting without changing loaded materials or Enhanced. |
+| `OMSI_CLASSIC_NO_SOLAR_SAMPLING` | flag | A/B: bypass classic sun-shadow sampling but keep shadow-map passes enabled as configured. |
 | `OMSI_CLASSIC_UNPACKED_VARYINGS` | flag | AMD Vulkan: use the unpacked classic vertex/fragment interface for A/B profiling. |
 | `OMSI_TRIGGER_ALL` | flag | Check: fire every [mouseevent] of the model and compare the variables before and after. |
 | `OMSI_ROAD_PHOTO` | flag | Map check: photograph the road network from above and report grass where a carriageway should be. |

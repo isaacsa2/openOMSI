@@ -1,6 +1,8 @@
 // Fixed Vanilla sessions specialize this constant before creating the shader module.
 // Keep the default for shared renderers and Vanilla+.
 const CLASSIC_PBR_ENABLED: bool = true;
+// Diagnostic specialization: leave the raster shadow-map passes untouched.
+const CLASSIC_SOLAR_SAMPLING: bool = true;
 
 @fragment
 fn fs_main(packed: SceneInput) -> @location(0) vec4<f32> {
@@ -128,7 +130,10 @@ fn shade_vanilla(in: FsIn, puddle_weight: ptr<function, f32>, eye: vec3<f32>) ->
     let from_above = 0.5 + 0.5 * n.z;
     // (the shadow map's offset by the mesh's own normal: bent by a normal map, the bumps
     // shadowed themselves in a speckle)
-    let shadow = sun_shadow(in.world, geo_n, mode > 0.5 && mode < 1.5);
+    var shadow = 1.0;
+    if (CLASSIC_SOLAR_SAMPLING) {
+        shadow = sun_shadow(in.world, geo_n, mode > 0.5 && mode < 1.5);
+    }
     // screen-space ambient occlusion darkens the indirect light (sky and ambient) in
     // corners, under the bus, between the seats - not the sun, which the shadow map handles
     var ao = 1.0;
