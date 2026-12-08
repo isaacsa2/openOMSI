@@ -712,6 +712,35 @@ fn set_destination_at_display(
     let pending_blind = (player && has_roller_blind(v))
         .then(|| v.var("rlbnd_ziel_target"))
         .flatten();
+    // Player confirmations must present a complete set of input variables to the
+    // vehicle script, not the previous route or destination. Keep the existing
+    // post-trigger synchronization: some scripts overwrite IBIS fields themselves.
+    if player {
+        v.set_var_with_cables("IBIS_LinieKurs", line_num);
+        v.set_var_with_cables("IBIS_Linie_Complex", line_code as f32);
+        v.set_var_with_cables("IBIS_Linie_Suffix", line_suffix);
+        v.set_var_with_cables("IBIS_TerminusIndex", ti as f32);
+        v.set_var("IBIS_TerminusCode", code as f32);
+        v.set_var_with_cables(
+            "IBIS_RouteIndex",
+            route_index.map(|r| r as f32).unwrap_or(-1.0),
+        );
+        v.set_var("IBIS_mode", 0.0);
+        let complex = if line_num > 0.0 {
+            complex_line_text(line, line_num)
+        } else {
+            "     ".into()
+        };
+        for (name, value) in [
+            ("IBIS_terminus_name", term.display_name()),
+            ("IBIS_Complex_Line", complex),
+            ("IBIS_terminus_texture", term.texture_id.clone()),
+        ] {
+            if let Some(i) = v.ty.program.str_var(name) {
+                v.state.str_vars[i as usize] = value;
+            }
+        }
+    }
     let target_triggered = v.trigger("ai_scheduled_settarget");
     // The trigger also feeds destination displays, but a hand-cranked blind must remain
     // pending until `turn_roller_blind` applies the driver's selection.

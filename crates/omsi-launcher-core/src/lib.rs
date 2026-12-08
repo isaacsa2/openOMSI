@@ -1082,6 +1082,9 @@ pub fn poll() -> Result<Poll> {
         &bases(),
         content.as_ref().map(|c| c.join("Mods")).as_deref(),
     );
+    if content.is_some() {
+        hof_sync::archive_on_change(&stamp);
+    }
     // (only the games still running in `instances`: an ended one stays listed a while for its
     // log, in `ended`, not as running)
     let (running, ended) = instances::list().into_iter().partition(|i| i.running);

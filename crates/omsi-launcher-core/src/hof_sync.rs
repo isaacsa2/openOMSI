@@ -91,14 +91,23 @@ fn map_depot_source(map: &Path, name: &str) -> Option<PathBuf> {
 }
 
 fn copy_to_shared(content: &Path, file_name: &str, bytes: &[u8]) -> Result<Option<String>> {
-    let dir = content_case_path(content, "HOFs");
+    copy_to_hof_folder(content, "HOFs", file_name, bytes)
+}
+
+fn copy_to_hof_folder(
+    content: &Path,
+    folder: &str,
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<Option<String>> {
+    let dir = content_case_path(content, folder);
     if !path_stays_in_content(content, &dir) {
         bail!(tr(
             "the shared HOFs folder is outside the writable content folder"
         ));
     }
     std::fs::create_dir_all(&dir)?;
-    let dest = content_case_path(content, &format!("HOFs/{file_name}"));
+    let dest = content_case_path(content, &format!("{folder}/{file_name}"));
     let mut output = match std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -114,6 +123,119 @@ fn copy_to_shared(content: &Path, file_name: &str, bytes: &[u8]) -> Result<Optio
         return Err(e.into());
     }
     Ok(Some(relative(content, &dest)))
+}
+
+// A read-only snapshot of the installed depot files. Separate content hashes keep
+// two different depots with the same name, and the original remains authoritative.
+// This runs off the launcher poll thread, at most once per content-index stamp.
+pub(super) fn archive_on_change(stamp: &str) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    static LAST: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    if LAST.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(stamp)
+        || install::jobs().iter().any(|j| j.finished.is_none())
+        || RUNNING.swap(true, Ordering::AcqRel)
+    {
+        return;
+    }
+    let stamp = stamp.to_string();
+    let roots = omsi_cfg::content_roots();
+    let data = data_dir();
+    if std::thread::Builder::new()
+        .name("HOF library".into())
+        .spawn(move || {
+            struct Running;
+            impl Drop for Running {
+                fn drop(&mut self) {
+                    RUNNING.store(false, Ordering::Release);
+                }
+            }
+            let _running = Running;
+            let (copied, failed) = archive_installed_hofs(&data, &roots);
+            if copied > 0 || failed > 0 {
+                log_line(&format!(
+                    "HOF library: archived {copied} new depot file(s), {failed} failed"
+                ));
+            }
+            // A failed copy can be retried when the content index changes or on restart.
+            *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(stamp);
+        })
+        .is_err()
+    {
+        RUNNING.store(false, Ordering::Release);
+    }
+}
+
+fn archive_hof(data: &Path, name: &str, bytes: &[u8]) -> Result<Option<String>> {
+    use sha2::{Digest, Sha256};
+    let digest: String = Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    copy_to_hof_folder(data, &format!("HOFs/{digest}"), name, bytes)
+}
+
+fn archive_installed_hofs(data: &Path, roots: &[PathBuf]) -> (usize, usize) {
+    let mut copied = 0;
+    let mut failed = 0;
+    for root in roots {
+        let mut dirs = vec![root.join("HOFs")];
+        for folder in ["maps", "Vehicles"] {
+            let parent = root.join(folder);
+            dirs.extend(
+                omsi_cfg::vfs::list_dir(&parent)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|(_, is_dir)| *is_dir)
+                    .map(|(name, _)| parent.join(name)),
+            );
+        }
+        for dir in dirs {
+            for source in omsi_cfg::vfs::read_dir_paths(&dir) {
+                if !is_hof(&source) || !omsi_cfg::vfs::is_file(&source) {
+                    continue;
+                }
+                let result = omsi_cfg::vfs::read(&source)
+                    .map_err(anyhow::Error::from)
+                    .and_then(|bytes| archive_hof(data, &file_name(&source), &bytes));
+                match result {
+                    Ok(Some(_)) => copied += 1,
+                    Ok(None) => {}
+                    Err(e) => {
+                        failed += 1;
+                        log_line(&format!("HOF library: {}: {e:#}", source.display()));
+                    }
+                }
+            }
+        }
+    }
+    (copied, failed)
+}
+
+#[cfg(test)]
+mod archive_tests {
+    use super::*;
+
+    #[test]
+    fn same_name_different_depots_are_preserved_without_overwriting() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let data = std::env::temp_dir().join(format!("openomsi-hof-library-{nonce}"));
+        std::fs::create_dir_all(&data).unwrap();
+        let first = archive_hof(&data, "Depot.hof", b"[name]\nFirst\n")
+            .unwrap()
+            .unwrap();
+        assert!(archive_hof(&data, "Depot.hof", b"[name]\nFirst\n").unwrap().is_none());
+        let second = archive_hof(&data, "Depot.hof", b"[name]\nSecond\n")
+            .unwrap()
+            .unwrap();
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(data.join(first)).unwrap(), b"[name]\nFirst\n");
+        assert_eq!(std::fs::read(data.join(second)).unwrap(), b"[name]\nSecond\n");
+        std::fs::remove_dir_all(data).unwrap();
+    }
 }
 
 fn worded(w: &Warning, text: impl Fn(&str) -> String) -> String {

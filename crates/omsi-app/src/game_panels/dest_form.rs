@@ -190,6 +190,55 @@ mod tests {
     }
 
     #[test]
+    fn confirming_numeric_route_and_destination_refreshes_complete_script_inputs_once() {
+        let mut app = crate::assemble_app(
+            <crate::cli::Args as clap::Parser>::parse_from(["openomsi"]),
+            Default::default(),
+        );
+        let mut v = crate::schedule::tests::script_test_vehicle(
+            "{trigger:ai_scheduled_settarget}\n(L.L.IBIS_LinieKurs) (S.L.seen_line)\n(L.L.IBIS_TerminusCode) (S.L.seen_code)\n(L.L.triggers) 1 + (S.L.triggers)\n{end}\n",
+            "IBIS_LinieKurs\nIBIS_TerminusCode\nIBIS_TerminusIndex\nAI_target_index\nseen_line\nseen_code\ntriggers\n",
+            "SetLineTo\n",
+        );
+        v.set_var("IBIS_LinieKurs", 56.0);
+        v.host.hof = Some(std::sync::Arc::new(Hof {
+            termini: vec![
+                Terminus {
+                    code: 101,
+                    texture_id: "Old".into(),
+                    strings: vec!["Old".into()],
+                    ..Default::default()
+                },
+                Terminus {
+                    code: 211,
+                    texture_id: "Rathaus".into(),
+                    strings: vec!["Rathaus".into()],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }));
+        app.player = Some(crate::spawn::test_player(v, vec![]));
+        let form = DestForm {
+            route: "57".into(),
+            lines: ["Rathaus".into(), String::new()],
+            said: None,
+        };
+        for count in [1.0, 2.0] {
+            set(&mut app, &form, false);
+            let v = &app.player.as_ref().unwrap().vehicle;
+            assert_eq!(v.var("seen_line"), Some(57.0));
+            assert_eq!(v.var("seen_code"), Some(211.0));
+            assert_eq!(v.var("triggers"), Some(count));
+        }
+        crate::game_lists::set_route_by_hand(&mut app, "58");
+        let v = &app.player.as_ref().unwrap().vehicle;
+        assert_eq!(v.var("seen_line"), Some(58.0));
+        assert_eq!(v.var("seen_code"), Some(211.0));
+        assert_eq!(v.var("triggers"), Some(3.0));
+    }
+
+    #[test]
     fn form_preserves_ibis_line_while_passing_lettered_route_to_display_trigger() {
         let mut app = crate::assemble_app(
             <crate::cli::Args as clap::Parser>::parse_from(["openomsi"]),
