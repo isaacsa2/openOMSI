@@ -8,7 +8,7 @@ const STEP_AWAY_S: f32 = 3.0;
 /// ...and is gone this long after getting off, looked at or not (Omsi.exe: at once).
 const GONE_AFTER_S: f32 = 10.0;
 /// How long a pedestrian may walk in place before deletion (#3790).
-pub(crate) const STUCK_GONE_S: f32 = 120.0;
+pub(crate) const STUCK_GONE_S: f32 = 30.0;
 
 /// Continue from a stop in the middle or at either end of a pavement lane.
 /// A zero-length first leg at the start of a lane must not turn into another
@@ -281,17 +281,21 @@ impl PeopleSim {
             return Want::stand(None, Activity::Stand);
         }
         if strolling {
-            // Deletes pedestrians walking in place for two minutes (#3790).
+            // Recover pedestrians that cannot make progress (#3790).
             if self.people[i].stuck_total > STUCK_GONE_S {
-                if debug_pax() {
-                    log::info!(
-                        "t={:.1} pax {} has wanted to walk for {:.0} s without moving a step: deleted",
-                        self.time,
-                        self.people[i].label(),
-                        self.people[i].stuck_total
-                    );
-                }
-                self.people[i].why = "stuck for two minutes";
+                let p = &self.people[i];
+                log::info!(
+                    "t={:.1} pax {} ({}) stuck for {:.0} s at ({:.2}, {:.2}, {:.2}), previous reason: {}: deleted",
+                    self.time,
+                    p.label(),
+                    p.state.name(),
+                    p.stuck_total,
+                    p.position.x,
+                    p.position.y,
+                    p.position.z,
+                    p.why
+                );
+                self.people[i].why = "stuck without progress";
                 remove.push(i);
                 return Want::stand(None, Activity::Stand);
             }

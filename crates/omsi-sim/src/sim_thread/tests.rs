@@ -14,31 +14,66 @@ fn sim_state_is_send() {
 
 #[test]
 fn thread_and_inline_give_the_same() {
-    let th = SimThread::spawn().unwrap();
     let step = |v: &mut Vec<u32>| {
         for k in 0..1000 {
             v.push(k * 3 + 1);
         }
     };
-    let (a, _, _) = th.start(Vec::new(), step).join();
-    let (b, _, _) = SimThread::inline(Vec::new(), step).join();
+    let mut th = SimThread::spawn(step).unwrap();
+    let (a, _, _) = th.start(Vec::new()).join(Some(&mut th));
+    let (b, _, _) = InFlight::inline(Vec::new(), step).join(None);
     assert_eq!(a, b);
-    // one after the other, in order
+    // The same request and result queues are used over successive frames.
     let mut v = vec![0u64];
-    for k in 1..50u64 {
-        v = th.start(v, move |v| v.push(k)).join().0;
+    let mut th = SimThread::spawn(|v: &mut Vec<u64>| {
+        v.push(v.len() as u64);
+    })
+    .unwrap();
+    for _ in 1..50 {
+        v = th.start(v).join(Some(&mut th)).0;
     }
     assert_eq!(v, (0..50).collect::<Vec<_>>());
 }
 
 #[test]
 fn a_panic_comes_back_at_join() {
-    let th = SimThread::spawn().unwrap();
-    let f = th.start(1u32, |_| panic!("step failed"));
-    let r = std::panic::catch_unwind(AssertUnwindSafe(|| f.join()));
+    let mut th = SimThread::spawn(|v: &mut u32| {
+        assert_ne!(*v, 1, "step failed");
+        *v += 1;
+    })
+    .unwrap();
+    let f = th.start(1u32);
+    let r = std::panic::catch_unwind(AssertUnwindSafe(|| f.join(Some(&mut th))));
     assert!(r.is_err());
-    // and the thread goes on
-    assert_eq!(th.start(2u32, |v| *v += 1).join().0, 3);
+    // and the same worker and result queue go on
+    assert_eq!(th.start(2u32).join(Some(&mut th)).0, 3);
+}
+
+#[test]
+fn dropping_a_worker_with_an_uncollected_result_finishes() {
+    let mut th = SimThread::spawn(|v: &mut u32| *v += 1).unwrap();
+    let _ = th.start(1);
+    drop(th);
+}
+
+#[test]
+fn pending_traffic_buffers_are_reused() {
+    let mut p = Pipeline::default();
+    let mut sim = empty_traffic();
+    for _ in 0..8 {
+        p.owe_traffic(0.01, None, true);
+    }
+    let capacity = p.owed.capacity();
+    let address = p.owed.as_ptr();
+    p.start(Some(&mut sim), None, None);
+    p.join(Some(&mut sim), None);
+    assert!(p.owed.is_empty());
+    assert_eq!(p.owed.capacity(), capacity);
+    assert_eq!(p.owed.as_ptr(), address);
+    p.owe_traffic(0.01, None, true);
+    p.start(Some(&mut sim), None, None);
+    p.join(Some(&mut sim), None);
+    assert_eq!(p.owed.as_ptr(), address);
 }
 
 #[test]
@@ -49,8 +84,8 @@ fn the_traffic_goes_out_and_comes_back() {
     assert!(!p.busy());
     let mut sim = empty_traffic();
     sim.time = 5.0;
-    p.owe_traffic(0.25, None);
-    p.owe_traffic(0.25, None);
+    p.owe_traffic(0.25, None, true);
+    p.owe_traffic(0.25, None, true);
     p.start(Some(&mut sim), None, None);
     assert!(p.busy());
     // (the stand-in meanwhile)
@@ -62,6 +97,30 @@ fn the_traffic_goes_out_and_comes_back() {
     assert!((sim.time - 5.16).abs() < 1e-4, "{}", sim.time);
     // the stand-in is kept for the next frame
     assert!(p.stand_in.is_some());
+}
+
+/// A queued tick must use its own script flag, not the flag left on the shared sim.
+#[test]
+fn queued_traffic_respects_script_cadence() {
+    let mut p = Pipeline::default();
+    let mut piped = empty_traffic();
+    let mut inline = empty_traffic();
+    for flags in [[false, false], [false, true], [true, false], [true, true]] {
+        // Use an actual traffic step for each queued tick, even when the script is deferred.
+        for scripts_due in flags {
+            inline.scripts_due = scripts_due;
+            assert!(inline.advance(0.04, None) > 0);
+            p.owe_traffic(0.04, None, scripts_due);
+        }
+        // The worker must not simply inherit this stale flag for the whole job.
+        piped.scripts_due = !flags[1];
+        p.start(Some(&mut piped), None, None);
+        p.join(Some(&mut piped), None);
+        assert_eq!(piped.scripts_due, flags[1]);
+        assert_eq!(piped.step_scripts, inline.step_scripts);
+        assert_eq!(piped.time.to_bits(), inline.time.to_bits());
+        assert_eq!(piped.sim_accum.to_bits(), inline.sim_accum.to_bits());
+    }
 }
 
 /// Stepped on the sim thread frame after frame, the traffic comes out where the same frames
@@ -76,7 +135,7 @@ fn pipelined_frames_match_inline_frames() {
         x = x.wrapping_mul(1664525).wrapping_add(1013904223);
         let dt = 0.004 + (x >> 8) as f32 / (1u32 << 24) as f32 * 0.05;
         inline.advance(dt, None);
-        p.owe_traffic(dt, None);
+        p.owe_traffic(dt, None, true);
         p.start(Some(&mut piped), None, None);
         p.join(Some(&mut piped), None);
     }
@@ -168,7 +227,7 @@ fn pipelined_scenery_matches_inline_scenery() {
         );
         inline_t.advance(dt, None);
         scenery_step(dt, center)(&mut inline, &unlinked);
-        p.owe_traffic(dt, None);
+        p.owe_traffic(dt, None, true);
         p.owe_scenery(scenery_step(dt, center));
         p.start(Some(&mut piped_t), Some(&mut piped), None);
         assert!(piped.is_empty(), "an empty list stands in meanwhile");
@@ -268,7 +327,7 @@ fn pipelined_people_match_inline_people() {
         let view = inline.player_bus_view(&bus);
         inline.tick_stages.clear();
         let took_inline = inline.tick_inner(dt, &*world, Some(&view), Some(&inline_t));
-        p.owe_traffic(dt, None);
+        p.owe_traffic(dt, None, true);
         let view = piped.as_ref().unwrap().player_bus_view(&bus);
         p.owe_people(dt, world.clone(), Some(view));
         assert!(
@@ -317,17 +376,19 @@ fn pipelined_ticks_match_inline_ticks() {
         let ticks = clock.advance(frame_dt);
         counts.insert(ticks.n);
         let mut took_inline = false;
-        for _ in 0..ticks.n {
+        for tick_index in 0..ticks.n {
             // the bus's own step of the tick (on the main thread either way)
             tick += 1;
             bus.position += glam::DVec3::new((tick as f64 * 0.01).sin() * 0.2, 0.08, 0.0);
             bus.heading = tick as f64 * 0.1;
             let dt = clock.dt();
+            let scripts_due = tick_index + 1 == ticks.n;
+            inline_t.scripts_due = scripts_due;
             inline_t.advance(dt, None);
             let view = inline.player_bus_view(&bus);
             inline.tick_stages.clear();
             took_inline |= inline.tick_inner(dt, &*world, Some(&view), Some(&inline_t));
-            p.owe_traffic(dt, None);
+            p.owe_traffic(dt, None, scripts_due);
             let view = piped.as_ref().unwrap().player_bus_view(&bus);
             p.owe_people(dt, world.clone(), Some(view));
         }
