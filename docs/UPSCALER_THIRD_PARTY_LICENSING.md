@@ -7,7 +7,7 @@ This record explains how the AMD and NVIDIA upscaler binaries relate to openOMSI
 | Component | Distribution | Licence basis |
 |---|---|---|
 | AMD FidelityFX SDK 2.4.0: four FSR DLLs | **Bundled** with the Windows x64 release | Expressly MIT-listed in the SDK licence |
-| NVIDIA Streamline 2.14.1: four DLSS runtime DLLs | **Not bundled.** The Windows launcher offers an optional, player-initiated direct download from NVIDIA, only after the player acknowledges NVIDIA's terms. | Streamline core: MIT. `nvngx_dlss.dll`: NVIDIA RTX/NGX SDK EULA |
+| NVIDIA Streamline 2.14.16: four DLSS runtime DLLs | **Not bundled.** The Windows launcher offers an optional, player-initiated direct download from NVIDIA, only after the player acknowledges NVIDIA's terms. | Streamline core: MIT. `nvngx_dlss.dll`: NVIDIA RTX/NGX SDK EULA |
 | openOMSI source, including the DLSS/FSR integration | Released | AGPLv3 |
 
 This does **NOT** independently settle AGPLv3/NGX compatibility.
@@ -15,7 +15,7 @@ This does **NOT** independently settle AGPLv3/NGX compatibility.
 ## Scope
 
 - All original openOMSI source code (including the DLSS/FSR integration) stays AGPLv3-licensed. Its license is not changed or excepted by bundling vendor binaries.
-- NVIDIA: Streamline 2.14.1; `sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll` and `nvngx_dlss.dll`.
+- NVIDIA: Streamline 2.14.16; `sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll` and `nvngx_dlss.dll`.
 - AMD: FidelityFX SDK 2.4.0, commit `7539ae8b6568ad29ed78a753404351daf3b5cca7`: `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll`, `amd_fidelityfx_loader_vk.dll`, `amd_fidelityfx_upscaler_vk.dll`.
 
 ## AMD: the four exact binary files have an MIT exception
@@ -84,8 +84,8 @@ The maintainers should obtain confirmation from NVIDIA and appropriate openOMSI 
 
 Official references:
 
-- https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.1/license.txt
-- https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.1/docs/ProgrammingGuide.md
+- https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/license.txt
+- https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/docs/ProgrammingGuide.md
 - https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt
 - https://docs.nvidia.com/ngx/latest/ngx-eula/index.html
 - https://www.gnu.org/licenses/gpl-faq.html#GPLIncompatibleLibs

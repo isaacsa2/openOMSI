@@ -294,7 +294,7 @@ openOMSI download. On Windows with an RTX card:
 2. Tick the box to accept NVIDIA's Streamline and RTX/NGX terms.
 3. Press **Install NVIDIA DLSS**.
 
-The launcher downloads NVIDIA's official Streamline SDK 2.14.1 from NVIDIA's GitHub release,
+The launcher downloads NVIDIA's official Streamline SDK 2.14.16 from NVIDIA's GitHub release,
 checks its SHA-256 and each DLL's NVIDIA signature, and installs only `sl.interposer.dll`,
 `sl.common.dll`, `sl.dlss.dll`, `nvngx_dlss.dll` and their licences. It then restarts to show
 DLSS. NVIDIA's runtime still checks the card and driver when it starts.

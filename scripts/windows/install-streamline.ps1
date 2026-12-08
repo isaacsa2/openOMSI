@@ -1,4 +1,4 @@
-# User-initiated installation of NVIDIA Streamline 2.14.1 for an existing Windows game.
+# User-initiated installation of NVIDIA Streamline 2.14.16 for an existing Windows game.
 # No NVIDIA binary is stored in the openOMSI release or source tree.
 param(
     [Parameter(Mandatory = $true)][string] $GameDirectory,
@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$ReleaseUrl = 'https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.1/streamline-sdk-v2.14.1.zip'
+$ReleaseUrl = 'https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip'
 $Files = @(
     'sl.interposer.dll', 'sl.common.dll', 'sl.dlss.dll', 'nvngx_dlss.dll',
     'sl.dlss_g.dll', 'nvngx_dlssg.dll', 'sl.reflex.dll', 'sl.pcl.dll',
@@ -45,7 +45,7 @@ $Finished = $false
 try {
     New-Item -ItemType Directory -Path $DownloadDir -ErrorAction Stop | Out-Null
     $Stage = Join-Path $DownloadDir 'stage'
-    $Archive = Join-Path $DownloadDir 'streamline-sdk-v2.14.1.zip'
+    $Archive = Join-Path $DownloadDir 'streamline-sdk-v2.14.16.zip'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -Uri $ReleaseUrl -OutFile $Archive -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 300 -Headers @{ 'User-Agent' = 'openOMSI-Launcher' }
 
@@ -84,7 +84,7 @@ try {
         $Installed.Add($Name)
     }
     $Finished = $true
-    Write-Output 'NVIDIA Streamline DLSS and DLSS Frame Generation 2.14.1 installed from the official verified SDK.'
+    Write-Output 'NVIDIA Streamline DLSS and DLSS Frame Generation 2.14.16 installed from the official verified SDK.'
 }
 catch {
     $OriginalError = $_

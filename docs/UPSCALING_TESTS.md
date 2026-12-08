@@ -35,7 +35,7 @@ Every further result counts, a failure as much as a success.
 
 | # | Card | Graphics API | Upscaler | Quality | `game.log` must say |
 |---|---|---|---|---|---|
-| 1 | NVIDIA RTX | DirectX 12 | DLSS | Quality | `DLSS: Streamline 2.14.1 ... (DirectX 12)`, `dlss upscaling (quality) running` |
+| 1 | NVIDIA RTX | DirectX 12 | DLSS | Quality | `DLSS: Streamline 2.14.16 ... (DirectX 12)`, `dlss upscaling (quality) running` |
 | 2 | NVIDIA RTX | DirectX 12 | DLSS | Native (DLAA) | As 1, the window's size drawn |
 | 3 | NVIDIA RTX | Vulkan | DLSS | Quality | `DLSS on Vulkan: the device is made with ...`, `(Vulkan)` |
 | 4 | NVIDIA RTX | DirectX 12 | FSR 3 | Balanced | `FSR 3 upscaling: AMD FidelityFX for Dx12 loaded` |

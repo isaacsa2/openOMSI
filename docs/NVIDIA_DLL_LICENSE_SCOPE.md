@@ -11,7 +11,7 @@ This notice records the licensing boundary for the optional NVIDIA DLSS runtime 
 
 ## Scope
 
-This notice applies **only** to the third-party NVIDIA runtime binaries available as an optional, **user-initiated installation** from NVIDIA's Streamline SDK 2.14.1 for the Windows x64 version of openOMSI:
+This notice applies **only** to the third-party NVIDIA runtime binaries available as an optional, **user-initiated installation** from NVIDIA's Streamline SDK 2.14.16 for the Windows x64 version of openOMSI:
 
 - `sl.interposer.dll`
 - `sl.common.dll`
@@ -55,8 +55,8 @@ Before a public release, comply with the applicable vendor terms and resolve any
 
 Official vendor references:
 
-- https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.1
-- https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.1/license.txt
+- https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16
+- https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/license.txt
 - https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt
 - https://docs.nvidia.com/ngx/latest/ngx-eula/index.html
 

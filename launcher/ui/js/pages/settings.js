@@ -164,10 +164,10 @@ const CUSTOM = {
 
 // The game executable is AGPLv3. NVIDIA's runtime is never part of the
 // openOMSI release: the player may separately obtain official vendor files.
-const NVIDIA_STREAMLINE_URL = 'https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.1';
-const NVIDIA_STREAMLINE_LICENSE = 'https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.1/license.txt';
-const NVIDIA_NGX_LICENSE = 'https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.1/external/ngx-sdk/license.txt';
-const NVIDIA_REFLEX_LICENSE = 'https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.1/external/reflex-sdk-vk/reflex.license.txt';
+const NVIDIA_STREAMLINE_URL = 'https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16';
+const NVIDIA_STREAMLINE_LICENSE = 'https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/license.txt';
+const NVIDIA_NGX_LICENSE = 'https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/external/ngx-sdk/license.txt';
+const NVIDIA_REFLEX_LICENSE = 'https://github.com/NVIDIA-RTX/Streamline/blob/v2.14.16/external/reflex-sdk-vk/reflex.license.txt';
 
 function NvidiaDlssInstall() {
   const [status, setStatus] = useState(null);
@@ -186,7 +186,7 @@ function NvidiaDlssInstall() {
   // (nothing to offer without an RTX card or beside no game)
   if (status && !installed && (!status.rtx || !status.supported)) return null;
   const install = async () => {
-    if (!accepted || busy || installed) return;
+    if (!accepted || busy || !status?.supported || !status?.rtx) return;
     setBusy(true);
     setProblem('');
     try {
@@ -213,8 +213,8 @@ function NvidiaDlssInstall() {
           <${Button} kind="ghost" icon="external" label="Streamline MIT license" onClick=${() => open(NVIDIA_STREAMLINE_LICENSE)} />
           <${Button} kind="ghost" icon="external" label="NVIDIA Reflex license" onClick=${() => open(NVIDIA_REFLEX_LICENSE)} />
         </div>
-        <${Button} kind="ghost" icon="external" label="View official NVIDIA SDK 2.14.1" onClick=${() => open(NVIDIA_STREAMLINE_URL)} />
-        ${!installed && html`
+        <${Button} kind="ghost" icon="external" label=${t("View official NVIDIA SDK 2.14.1").replace("2.14.1", "2.14.16")} onClick=${() => open(NVIDIA_STREAMLINE_URL)} />
+        ${status?.supported && status?.rtx && html`
           <label class="small" style="display:flex;align-items:flex-start;gap:10px">
             <input type="checkbox" checked=${accepted} onChange=${(e) => setAccepted(e.currentTarget.checked)} />
             <span>${t("I have read and agree to NVIDIA's applicable Streamline, RTX/NGX and Reflex license terms. The launcher will download the SDK directly from NVIDIA and install the eight verified DLSS and DLSS frame generation DLLs plus notices.")}</span>

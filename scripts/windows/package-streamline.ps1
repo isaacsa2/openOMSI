@@ -1,8 +1,8 @@
-# Verify and extract the official NVIDIA Streamline 2.14.1 PRODUCTION DLLs
+# Verify and extract the official NVIDIA Streamline 2.14.16 PRODUCTION DLLs
 # into a staging folder for an optional user-initiated installation.
 # The openOMSI public release does not bundle these proprietary binaries.
 #
-# Binary source: https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.1
+# Binary source: https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16
 # Do not take files from third-party modifications or development/debug builds.
 # The release ZIP SHA-256 is pinned to NVIDIA's own GitHub release asset.
 param(
@@ -10,10 +10,10 @@ param(
     [string] $Destination = "dist/windows"
 )
 $ErrorActionPreference = "Stop"
-$ExpectedSha256 = "92c4d954631a1710da86ca3fa8d5034f2b9503838c95fc4ae977ae149319781b"
+$ExpectedSha256 = "32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b"
 $ActualSha256 = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($ActualSha256 -ne $ExpectedSha256) {
-    throw "Official Streamline 2.14.1 ZIP SHA-256 mismatch: got $ActualSha256"
+    throw "Official Streamline 2.14.16 ZIP SHA-256 mismatch: got $ActualSha256"
 }
 New-Item -ItemType Directory -Path $Destination -Force | Out-Null
 $OutDir = (Resolve-Path -LiteralPath $Destination).Path
@@ -87,8 +87,8 @@ try {
     Copy-Entry $LicenseOptions[0] "NVIDIA-Streamline-LICENSE.txt"
 
     $Notice = @"
-NVIDIA Streamline SDK v2.14.1 (PRODUCTION)
-Original download: https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.1
+NVIDIA Streamline SDK v2.14.16 (PRODUCTION)
+Original download: https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16
 Official archive SHA-256: $ExpectedSha256
 
 This optional user-installed component set contains NVIDIA's unmodified, signed binaries:
