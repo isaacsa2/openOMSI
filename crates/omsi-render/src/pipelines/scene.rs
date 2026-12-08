@@ -84,7 +84,9 @@ impl SceneBase {
         let no_pbr = omsi_cfg::flags::OMSI_CLASSIC_NO_PBR_SHADER.is_set();
         let no_solar = omsi_cfg::flags::OMSI_CLASSIC_NO_SOLAR_SAMPLING.is_set();
         if no_pbr || no_solar {
-            log::info!("renderer: classic shader A/B: no PBR={no_pbr}, no solar sampling={no_solar}");
+            log::info!(
+                "renderer: classic shader A/B: no PBR={no_pbr}, no solar sampling={no_solar}"
+            );
         }
         let source = specialize_classic_features(source, classic_only || no_pbr, no_solar);
         let shader = compile_shader(

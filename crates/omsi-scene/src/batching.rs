@@ -713,7 +713,8 @@ mod spline_range_tests {
     fn only_contiguous_equal_slots_are_coalesced() {
         let mut ranges = vec![(0, 3, 1), (3, 6, 1), (9, 3, 2), (12, 3, 1), (18, 3, 1)];
         coalesce_spline_ranges(&mut ranges);
-        assert_eq!(ranges, vec![(0, 9, 1), (9, 3, 2), (12, 3, 1), (18, 3, 1)]);
+        let expected = vec![(0, 9, 1), (9, 3, 2), (12, 3, 1), (18, 3, 1)];
+        assert_eq!(ranges, expected);
         let mut empty = Vec::new();
         coalesce_spline_ranges(&mut empty);
         assert!(empty.is_empty());

@@ -92,13 +92,7 @@ fn mirror_leaves_out(main_view: bool, inside: bool, r: f32, z: f32) -> bool {
 /// Conservative rejection against the view's near and side planes. Each axis
 /// is a transformed half-extent of the mesh box, not a normalized direction.
 /// Keep a small world-space margin for camera/vertex numerical error.
-fn vehicle_box_outside(
-    centre: Vec3,
-    axes: [Vec3; 3],
-    near: f32,
-    tan_x: f32,
-    tan_y: f32,
-) -> bool {
+fn vehicle_box_outside(centre: Vec3, axes: [Vec3; 3], near: f32, tan_x: f32, tan_y: f32) -> bool {
     if !centre.is_finite() || axes.iter().any(|a| !a.is_finite()) {
         return false;
     }
@@ -512,13 +506,15 @@ mod tests {
     fn tight_vehicle_box_rejects_only_fully_outside_panels() {
         let axes = [Vec3::X * 0.1, Vec3::Y * 2.0, Vec3::Z * 0.1];
         // A large bounding sphere intersects the view, but the thin side panel does not.
-        assert!(vehicle_box_outside(Vec3::new(2.0, 0.0, -1.0), axes, 0.1, 1.0, 1.0));
-        assert!(!vehicle_box_outside(Vec3::new(0.95, 0.0, -1.0), axes, 0.1, 1.0, 1.0));
-        assert!(vehicle_box_outside(Vec3::new(0.0, 0.0, 1.0), axes, 0.1, 1.0, 1.0));
-        assert!(!vehicle_box_outside(Vec3::ZERO, axes, 0.1, 1.0, 1.0));
+        let outside = |centre| vehicle_box_outside(centre, axes, 0.1, 1.0, 1.0);
+        assert!(outside(Vec3::new(2.0, 0.0, -1.0)));
+        assert!(!outside(Vec3::new(0.95, 0.0, -1.0)));
+        assert!(outside(Vec3::new(0.0, 0.0, 1.0)));
+        assert!(!outside(Vec3::ZERO));
         let rotated = [Vec3::Y * 0.1, Vec3::X * 2.0, Vec3::Z * 0.1];
-        assert!(!vehicle_box_outside(Vec3::new(2.0, 0.0, -1.0), rotated, 0.1, 1.0, 1.0));
-        assert!(!vehicle_box_outside(Vec3::splat(f32::NAN), axes, 0.1, 1.0, 1.0));
+        let centre = Vec3::new(2.0, 0.0, -1.0);
+        assert!(!vehicle_box_outside(centre, rotated, 0.1, 1.0, 1.0));
+        assert!(!outside(Vec3::splat(f32::NAN)));
     }
 
     #[test]

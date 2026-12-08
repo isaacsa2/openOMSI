@@ -309,9 +309,10 @@ impl MeshPage {
         let flats = crate::scene::overlay::mesh_flats(data);
         let duplicate_surface_slots = crate::scene::overlay::duplicate_support_slots(data, &flats);
         let (center, radius) = mesh_bounds(data);
-        let half_extents = data.positions.iter().fold(Vec3::ZERO, |half, &p| {
-            half.max((p - center).abs())
-        });
+        let mut half_extents = Vec3::ZERO;
+        for &p in &data.positions {
+            half_extents = half_extents.max((p - center).abs());
+        }
         GpuMesh {
             vertex_buf: self.vertex.clone(),
             index_buf: self.index.clone(),
