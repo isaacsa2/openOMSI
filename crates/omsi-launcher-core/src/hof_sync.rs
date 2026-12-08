@@ -125,8 +125,9 @@ fn copy_to_hof_folder(
     Ok(Some(relative(content, &dest)))
 }
 
-// A read-only snapshot of the installed depot files. Separate content hashes keep
-// two different depots with the same name, and the original remains authoritative.
+// A read-only snapshot of installed depots, indexed by their decoded content.
+// A matching index is only a candidate: compare the full text and parsed depot
+// before discarding a duplicate. The original remains authoritative.
 // This runs off the launcher poll thread, at most once per content-index stamp.
 pub(super) fn archive_on_change(stamp: &str) {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -166,13 +167,67 @@ pub(super) fn archive_on_change(stamp: &str) {
     }
 }
 
-fn archive_hof(data: &Path, name: &str, bytes: &[u8]) -> Result<Option<String>> {
+// Keep all decoded lines, including directives unknown to the current parser.
+// Normalize line endings, encoding and trailing spreadsheet padding only. The
+// parsed comparison below also protects meaningful tab-separated empty slots.
+fn canonical_hof(bytes: &[u8]) -> String {
+    let cfg = omsi_cfg::CfgFile::from_bytes(Path::new("depot.hof"), bytes);
+    cfg.lines
+        .iter()
+        .map(|line| line.trim_end_matches([' ', '\t']))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn same_hof_content(a: &[u8], b: &[u8]) -> bool {
+    if a == b {
+        return true;
+    }
+    if canonical_hof(a) != canonical_hof(b) {
+        return false;
+    }
+    let parse = |bytes: &[u8]| {
+        let cfg = omsi_cfg::CfgFile::from_bytes(Path::new("depot.hof"), bytes);
+        omsi_vehicle::Hof::parse(&cfg)
+    };
+    parse(a) == parse(b)
+}
+
+fn archive_digest(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    let digest: String = Sha256::digest(bytes)
+    Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect();
-    copy_to_hof_folder(data, &format!("HOFs/{digest}"), name, bytes)
+        .collect()
+}
+
+fn archive_hof(data: &Path, name: &str, bytes: &[u8]) -> Result<Option<String>> {
+    let canonical = canonical_hof(bytes);
+    let digest = archive_digest(canonical.as_bytes());
+    let folder = format!("HOFs/{digest}");
+    let dest = content_case_path(data, &format!("{folder}/{name}"));
+    if dest.exists() {
+        if !path_stays_in_content(data, &dest) {
+            bail!("HOF library entry is outside the library");
+        }
+        if same_hof_content(&std::fs::read(&dest)?, bytes) {
+            return Ok(None);
+        }
+        // Same normalized digest is not proof of equivalence: trailing columns
+        // can be significant. Preserve a raw-content variant rather than overwrite.
+        let variant = format!("HOFs/{digest}-{}", archive_digest(bytes));
+        let existing = content_case_path(data, &format!("{variant}/{name}"));
+        if existing.exists() {
+            if !path_stays_in_content(data, &existing)
+                || !same_hof_content(&std::fs::read(&existing)?, bytes)
+            {
+                bail!("HOF library variant conflicts with existing content");
+            }
+            return Ok(None);
+        }
+        return copy_to_hof_folder(data, &variant, name, bytes);
+    }
+    copy_to_hof_folder(data, &folder, name, bytes)
 }
 
 fn archive_installed_hofs(data: &Path, roots: &[PathBuf]) -> (usize, usize) {
@@ -217,6 +272,27 @@ mod archive_tests {
     use super::*;
 
     #[test]
+    fn equivalent_depots_use_decoded_content_not_raw_hashes() {
+        let a = b"[name]\r\nDepot\r\n[servicetrip]\r\nService\r\n";
+        let b = b"[name]\nDepot\n[servicetrip]\nService\n";
+        assert_ne!(archive_digest(a), archive_digest(b));
+        assert!(same_hof_content(a, b));
+        assert!(same_hof_content(b, b"[name]\t\nDepot\t\n[servicetrip]\nService\n"));
+        assert!(!same_hof_content(b, b"[name]\nDepot\n[servicetrip]\nOther\n"));
+        // Unknown mod fields must not be silently discarded by the parser.
+        assert!(!same_hof_content(b, b"[name]\nDepot\n[servicetrip]\nService\n[custom]\n42\n"));
+    }
+
+    #[test]
+    fn changed_codes_and_stop_order_are_not_duplicates() {
+        let a = b"stringcount_terminus\n1\n[addterminus]\n101\nStation\nStation\n[infosystem_trip]\n10101\nTrip\n01\n101\n[infosystem_busstop_list]\n2\nA\nB\n";
+        let changed_code = b"stringcount_terminus\n1\n[addterminus]\n102\nStation\nStation\n[infosystem_trip]\n10101\nTrip\n01\n101\n[infosystem_busstop_list]\n2\nA\nB\n";
+        let changed_order = b"stringcount_terminus\n1\n[addterminus]\n101\nStation\nStation\n[infosystem_trip]\n10101\nTrip\n01\n101\n[infosystem_busstop_list]\n2\nB\nA\n";
+        assert!(!same_hof_content(a, changed_code));
+        assert!(!same_hof_content(a, changed_order));
+    }
+
+    #[test]
     fn same_name_different_depots_are_preserved_without_overwriting() {
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -227,7 +303,11 @@ mod archive_tests {
         let first = archive_hof(&data, "Depot.hof", b"[name]\nFirst\n")
             .unwrap()
             .unwrap();
-        assert!(archive_hof(&data, "Depot.hof", b"[name]\nFirst\n").unwrap().is_none());
+        assert!(
+            archive_hof(&data, "Depot.hof", b"[name]\r\nFirst\r\n")
+                .unwrap()
+                .is_none()
+        );
         let second = archive_hof(&data, "Depot.hof", b"[name]\nSecond\n")
             .unwrap()
             .unwrap();
@@ -282,11 +362,21 @@ fn scan(content: &Path, original: &Path, warnings: &mut Vec<Warning>) -> Vec<Map
         names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
         let mut sources = Vec::new();
         for name in names {
-            if shared.iter().any(|p| hof_is_called(p, name)) {
-                continue;
-            }
+            let matching: Vec<_> = shared.iter().filter(|p| hof_is_called(p, name)).collect();
             match map_depot_source(&map, name) {
-                Some(source) if source.file_name().is_some() => sources.push(source),
+                Some(source) if source.file_name().is_some() => {
+                    let equivalent = omsi_cfg::vfs::read(&source).ok().is_some_and(|bytes| {
+                        matching.iter().any(|p| {
+                            omsi_cfg::vfs::read(p)
+                                .ok()
+                                .is_some_and(|other| same_hof_content(&bytes, &other))
+                        })
+                    });
+                    if !equivalent {
+                        sources.push(source);
+                    }
+                }
+                _ if !matching.is_empty() => {}
                 _ => warnings.push((
                     "{folder}: the HOF file '{name}.hof' it needs isn't installed.",
                     vec![("folder", folder.clone()), ("name", name.to_string())],
