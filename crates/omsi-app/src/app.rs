@@ -139,6 +139,7 @@ impl App {
                         size.width.max(1),
                         size.height.max(1),
                         vsync,
+                        self.settings.frame_generation_kind(),
                     )
                     .ok();
                     self.last = Instant::now();
@@ -151,6 +152,7 @@ impl App {
                         size.width.max(1),
                         size.height.max(1),
                         self.settings.vsync,
+                        self.settings.frame_generation_kind(),
                     )
                     .ok();
                 }
@@ -337,6 +339,7 @@ impl App {
                     size.width,
                     size.height,
                     self.settings.vsync,
+                    self.settings.frame_generation_kind(),
                 )
                 .ok()
             })
@@ -502,6 +505,7 @@ impl App {
                 size.width,
                 size.height,
                 vsync,
+                self.settings.frame_generation_kind(),
             ) {
                 Ok(s) => self.gfx.surface = Some(s),
                 Err(e) => {
@@ -514,6 +518,7 @@ impl App {
                 }
             }
         }
+        renderer.set_frame_generation(self.gfx.surface.as_ref().and_then(|s| s.frame_generation()));
         if let Some(surface) = self.gfx.surface.as_mut() {
             if surface.config.width != size.width.max(1)
                 || surface.config.height != size.height.max(1)
@@ -813,7 +818,6 @@ impl App {
                 if let Some(d) = self.args.driver.as_deref() {
                     self.session.career = career::Career::load(&self.args.root, d);
                 }
-                // (and a player who joins another's game sees the host's people)
                 if self.args.passengers || self.args.lan_join.is_some() {
                     let mut h = humans::Humans::new(&self.args.root, &mut self.gfx.sim_view.people);
                     if let Some(lan) = self.net.lan.as_ref() {
@@ -821,7 +825,7 @@ impl App {
                     }
                     // Until owner handoff is validated, connections are single-player only.
                     let transfers = self.args.passenger_connections_allowed(self.net.lan.is_some());
-                    h.apply_settings(&self.settings, transfers);
+                    h.apply_settings(&self.settings, transfers, Some(&w.global));
                     if let Some(p) = self.player.as_mut() {
                         h.set_cabin(&mut p.vehicle);
                         h.ticket_key = ticket_key_name(&self.args.root, &p.bindings);
@@ -1168,10 +1172,10 @@ impl App {
             // the same way and its picture stood still until the map was there (#776)
             reconfigure = matches!(
                 acquired,
-                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost
+                omsi_render::Acquired::Outdated | omsi_render::Acquired::Lost
             );
-            if let wgpu::CurrentSurfaceTexture::Success(frame)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) = acquired
+            if let omsi_render::Acquired::Success(frame)
+            | omsi_render::Acquired::Suboptimal(frame) = acquired
             {
                 let view = s.view(&renderer.device, &frame);
                 // the tiles loaded so far stay out of the picture: the camera looks at nothing

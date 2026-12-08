@@ -109,9 +109,7 @@ impl Navigator {
             left_w = w;
         }
         // --- top right: the time, the day and the temperatures (and the line)
-        let hh = (f.time / 3600.0) as i32 % 24;
-        let mm = ((f.time % 3600.0) / 60.0) as i32;
-        let time_text = format!("{hh:02}:{mm:02}");
+        let time_text = omsi_ui::units::ClockFormat::now().time(f.time, false);
         let day = wd.days[f.weekday.clamp(0, 6) as usize];
         let temp = format!("{:.0}° · {:.0}°", f.outside_temp, f.inside_temp);
         let tw = self.fonts.width(&time_text, 14.0 * s, Weight::Bold)
@@ -160,6 +158,7 @@ impl Navigator {
                 pal.card_dim,
             );
         }
+        draw_signal_countdown(self, ui, f, map, s);
         let bottom_h = 52.0 * s;
         let card = Rect::new(
             map.x + pad,
@@ -549,5 +548,40 @@ fn strike(ui: &mut Painter, x: f32, w: f32, r: Rect, s: f32, c: Color) {
             (1.5 * s).max(1.0),
         ),
         c,
+    );
+}
+
+fn draw_signal_countdown(
+    nav: &mut Navigator,
+    ui: &mut Painter,
+    f: &NavFrame<'_>,
+    map: Rect,
+    s: f32,
+) {
+    let Some(secs) = f
+        .traffic
+        .and_then(|t| crate::signal_countdown::green_in(t, f.bus, f.heading))
+    else {
+        return;
+    };
+    let label = omsi_ui::tr("Green in {secs}s").replace("{secs}", &secs.to_string());
+    let px = 13.0 * s;
+    let w = nav.fonts.width(&label, px, Weight::Bold) + 24.0 * s;
+    let badge = Rect::new(
+        map.x + (map.w - w) * 0.5,
+        map.bottom() - 86.0 * s,
+        w,
+        26.0 * s,
+    );
+    ui.rounded(badge, 12.0 * s, BANNER);
+    ui.text_in(
+        &mut nav.atlas,
+        &nav.fonts,
+        &label,
+        px,
+        Weight::Bold,
+        badge,
+        Align::Center,
+        BANNER_TEXT,
     );
 }

@@ -4,6 +4,7 @@ use super::*;
 
 /// The name of the weather in force (the file's name without its ending).
 /// The weather files (`Weather/*.owt`) of every content root, by name.
+#[rustfmt::skip]
 pub(super) fn weather_files() -> Vec<String> {
     let mut files: Vec<String> = omsi_cfg::read_dir_merged("Weather")
         .into_iter()
@@ -42,6 +43,7 @@ pub(crate) struct Dropdown {
 }
 
 /// The drop-down of the row `row` whose action is `id`, if that row has one.
+#[rustfmt::skip]
 pub(crate) fn dropdown_for(app: &App, row: usize, id: &str) -> Option<Dropdown> {
     let tr = |t: &str| omsi_ui::tr(t).into_owned();
     if app.metar_locked() && matches!(id, "weather" | "cloudkind" | "precipkind") {
@@ -159,6 +161,7 @@ pub(crate) fn dropdown_for(app: &App, row: usize, id: &str) -> Option<Dropdown> 
 }
 
 /// Do an entry of a drop-down.
+#[rustfmt::skip]
 pub(crate) fn dropdown_apply(app: &mut App, action: &str) {
     let (verb, arg) = action.split_once(' ').unwrap_or((action, ""));
     if app.metar_locked() && matches!(verb, "wx" | "cloud" | "precip") {
@@ -367,6 +370,7 @@ pub(super) fn weather_name(app: &App) -> String {
 
 /// The launcher's settings file as the lists show it: read once (until something is
 /// written), with the keys still waiting to be written on top.
+#[rustfmt::skip]
 pub(super) fn settings_file() -> serde_json::Value {
     let mut v = SETTINGS_CACHE
         .lock()
@@ -408,6 +412,12 @@ pub(super) fn same_value(a: &str, b: &str) -> bool {
 
 pub(super) fn select_options(key: &str) -> Vec<(&'static str, &'static str)> {
     match key {
+        // (the wgpu game's own frame generation: its DLLs beside the game)
+        "frame_generation" => omsi_cfg::upscaler_files::frame_generation_menu(
+            &omsi_cfg::upscaler_files::wgpu_frame_generation_choices(
+                &omsi_cfg::upscaler_files::program_dir(),
+            ),
+        ),
         "ui_theme_pack" => crate::themes::choices()
             .iter()
             .map(|(id, name)| {
@@ -426,6 +436,7 @@ pub(super) fn select_options(key: &str) -> Vec<(&'static str, &'static str)> {
 }
 
 #[cfg(test)]
+#[rustfmt::skip]
 mod tests {
     use super::*;
     use clap::Parser;
@@ -512,7 +523,11 @@ pub(super) fn select_state(
     file: &serde_json::Value,
     key: &str,
 ) -> (Vec<(&'static str, &'static str)>, Option<usize>, String) {
-    let options = select_options(key);
+    let mut options = select_options(key);
+    // (NVIDIA's frame generation takes DLSS's inputs: offered with DLSS, as in the launcher)
+    if key == "frame_generation" && file.get("upscaler").and_then(|u| u.as_str()) != Some("dlss") {
+        options.retain(|o| !o.0.starts_with("dlss"));
+    }
     let cur = value_text(file.get(key).unwrap_or(&serde_json::Value::Null));
     let at = options.iter().position(|o| same_value(o.0, &cur));
     (options, at, cur)
@@ -616,6 +631,7 @@ pub(super) fn reload_settings(app: &mut App) {
     app.session.seat_bus.clear();
     crate::ui_language(&app.settings.language);
     crate::units::Units::from_setting(&app.settings.units).set();
+    crate::units::ClockFormat::from_setting(&app.settings.time_format).set();
     sync_live(app);
 }
 
@@ -653,6 +669,7 @@ pub(super) fn mode_of_session(
     }
 }
 
+#[rustfmt::skip]
 fn settings_in_mode(mode: &str) -> crate::settings::Settings {
     let file = settings_file();
     let text = omsi_launcher_lib::settings_to_text(&file, None);
@@ -666,6 +683,7 @@ fn settings_in_mode(mode: &str) -> crate::settings::Settings {
     s
 }
 
+#[rustfmt::skip]
 pub(super) fn text_in_mode(text: &str, mode: &str) -> crate::settings::Settings {
     // (the mode as the file spells it: Enhanced and ray tracing apart)
     let (graphics, rt) = match mode {
@@ -728,11 +746,13 @@ pub(super) fn sync_live(app: &mut App) {
         n.arrows = s.nav_dynamic_arrows;
         n.light = s.is_light_theme();
     }
+    let map = app.world.as_deref().map(|w| &w.global);
     if let Some(h) = app.session.humans.as_mut() {
         h.apply_settings(
             s,
             app.args
                 .passenger_connections_allowed(app.net.lan.is_some()),
+            map,
         );
     }
 }

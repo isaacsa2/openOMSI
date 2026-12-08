@@ -158,10 +158,24 @@ fn shade_enhanced(in: FsIn, puddle_weight: ptr<function, vec2<f32>>, capture: bo
         // under the tone curve's knee (`display_level`), and `exposure.y` undoes the
         // metering (see ExposureLog in lib.rs)
         var t = tex.rgb * material.color.rgb;
-        // a mirror out in the rain: the drops on its glass bend its picture (`mirror_bend`)
-        if (is_mirror && drops.cover > 0.0) {
-            let bent = textureSampleGrad(t_diffuse, s_diffuse, mirror_bend(duv, drop_duv, drop_dw, drops), drop_duv[0], drop_duv[1]).rgb * material.color.rgb;
-            t = mix(t, bent * (1.0 - 0.45 * drops.rim), drops.cover);
+        // a mirror out in the rain: the drops on its glass bend its picture (`mirror_bend`),
+        // and the exterior wet film dims/beads across the mirror surface (#3780)
+        if (is_mirror) {
+            if (drops.cover > 0.0) {
+                let bent = textureSampleGrad(t_diffuse, s_diffuse, mirror_bend(duv, drop_duv, drop_dw, drops), drop_duv[0], drop_duv[1]).rgb * material.color.rgb;
+                t = mix(t, bent * (1.0 - 0.45 * drops.rim), drops.cover);
+            }
+            if (enh.dirt_n.x > 0.5 && in.params2.w < -500.0 && !terrain && (u32(material.params2.w + 0.5) & 32u) == 0u) {
+                dirt_wet = 0.0;
+                let _dirt = road_dirt(in.world, safe_normal(in.normal), false);
+                if (dirt_wet > 0.0) {
+                    let drop_uv = vec2<f32>(in.world.x + in.world.y * 0.7, in.world.z + in.world.y * 0.3);
+                    let beads = vnoise_f(drop_uv, 28.0, vec2<f32>(4.1, 7.3)) * 0.6
+                        + vnoise_f(drop_uv, 64.0, vec2<f32>(1.9, 5.7)) * 0.4;
+                    let sheen = smoothstep(0.55, 0.8, beads);
+                    t = t * mix(1.0, mix(0.92, 0.80, sheen), dirt_wet * 0.6);
+                }
+            }
         }
         // A mirror (params.y 0.9) is no display: its picture is the street drawn a moment
         // ago, dark at night. Brightened like a display by the metering (up to 1.6 in the
@@ -554,16 +568,29 @@ fn shade_enhanced(in: FsIn, puddle_weight: ptr<function, vec2<f32>>, capture: bo
     // matt where dry, glossy while wet; a pane dirtied loses its view through it
     // (not on a slot marked `[matl_nodirt]`: material.params2.w's bit 32)
     if (enh.dirt_n.x > 0.5 && in.params2.w < -500.0 && !terrain && (u32(material.params2.w + 0.5) & 32u) == 0u) {
+        dirt_wet = 0.0;
         let dirt = road_dirt(in.world, n, glass);
         if (dirt.a > 0.0) {
             albedo = mix(albedo, dirt.rgb, dirt.a);
             ambient_albedo = mix(ambient_albedo, dirt.rgb, dirt.a);
-            rough = mix(rough, mix(0.9, 0.45, dirt_wet), dirt.a);
+            rough = mix(rough, clamp(dirt_rough, 0.2, 1.0), dirt.a);
             f0 = mix(f0, vec3<f32>(0.03), dirt.a);
             metal = metal * (1.0 - dirt.a);
             if (glass) {
                 alpha = mix(alpha, 1.0, dirt.a * 0.85);
             }
+        }
+        // Wet rain film and droplet beading over all exterior non-glass vehicle surfaces
+        // (paint, metal, mirrors, wheel rims; #3780).
+        if (dirt_wet > 0.0 && !glass) {
+            let drop_uv = vec2<f32>(in.world.x + in.world.y * 0.7, in.world.z + in.world.y * 0.3);
+            let beads = vnoise_f(drop_uv, 28.0, vec2<f32>(4.1, 7.3)) * 0.6
+                + vnoise_f(drop_uv, 64.0, vec2<f32>(1.9, 5.7)) * 0.4;
+            let wet_sheen = dirt_wet * smoothstep(-0.35, 0.25, n.z);
+            let wet_rough = mix(0.18, 0.06, smoothstep(0.55, 0.8, beads));
+            albedo = albedo * mix(1.0, 0.88, wet_sheen * (1.0 - metal) * 0.5);
+            ambient_albedo = ambient_albedo * mix(1.0, 0.88, wet_sheen * (1.0 - metal) * 0.5);
+            rough = mix(rough, min(rough, wet_rough), wet_sheen * 0.85);
         }
     }
     // specular antialiasing: where the normal turns quickly across a pixel (a low-poly
@@ -998,22 +1025,20 @@ fn shade_enhanced(in: FsIn, puddle_weight: ptr<function, vec2<f32>>, capture: bo
             let night = clamp(camera.sun_color.w, 0.0, 1.0);
             let left = (vec3<f32>(1.0) - clamp(cabin_light, vec3<f32>(0.0), vec3<f32>(1.0))) * (0.12 + 0.88 * night);
             emit = emit + tex.rgb * lm * left * max(enh.exposure.z * 2.0, 0.6);
-        } else {
-            // (By day as by night: ADDSMOOTH lifts the surface to its texture's colour by the
-            // map whatever light it has, and what the light already gives - the day's, the
-            // saloon lamps' - is taken off below. Lifted by an eighth of that by day, a
-            // display in the cab's shade was far darker than in Vanilla+, #2051.)
-            // ... and as there it lifts the surface to its texture's own colour at the
-            // most, shown as a display is (see the unlit path): taken as a light of the
-            // night's level on top, a white light map (`weiss.bmp`, laid on a display so
-            // it shows at night) went past the tone curve's knee and bleached its colours -
-            // the Procity's red and blue gauges pink and lavender (#827). (An LED panel's
-            // light map stays as it was: its dots are meant to burn above their colour.)
-            // The map's script variable controls its backlight. Dimming every light-mapped
-            // surface as a cab screen hid instrument backlights even with the lights on.
+        } else if (material.emissive.w < -0.5) {
+            // A display's lamp lifts it to its texture's own colour by day as by night,
+            // taking off what the day's and the saloon lamps' light already give (#2051).
+            // Kept under the tone curve's knee, a white map cannot bleach its colours (#827).
             // (the lift is the saloon lamps' light: where their light does not reach for a
             // handrail or a seat standing in it, the map does not lift the surface either)
             emit = emit + max(display_level(tex.rgb) * enh.exposure.y - rgb, vec3<f32>(0.0)) * lm * cabin_vis;
+        } else {
+            // A light-mapped surface - a roller blind's illumination, a backlit panel - is
+            // not a display: ADDSMOOTH adds only what its own light leaves. Giving it the
+            // display's full lift made the stationary MAN SL200's band glow white (#3472).
+            let night = clamp(camera.sun_color.w, 0.0, 1.0);
+            let left = (vec3<f32>(1.0) - clamp(cabin_light, vec3<f32>(0.0), vec3<f32>(1.0))) * (0.12 + 0.88 * night);
+            emit = emit + tex.rgb * lm * left * max(enh.exposure.z * 2.0, 0.6);
         }
     }
     if (!LEAN && material.emissive.w < -1.5) {

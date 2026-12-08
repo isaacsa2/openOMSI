@@ -2,6 +2,11 @@
 
 use super::*;
 
+mod client_world;
+mod vehicle;
+use vehicle::vehicle_pages;
+
+#[rustfmt::skip]
 pub(super) fn options_pages(app: &App) -> Vec<Page> {
     let s = &app.settings;
     let file = settings_file();
@@ -19,18 +24,14 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         switch_row(app, "nav_classic_2d", "Classic 2D navigator", "A lightweight top-down route map with streets and vehicles, without detailed surfaces, buildings or shadows"),
         switch_row(app, "nav_3d", "3D buildings on the map", "The houses stand in 3D with their shadows on the Minimap, and the city map tilts into 3D when zoomed in"),
         switch_row(app, "nav_widget", "Navigator as a widget", "Drag the Minimap anywhere and change its size at its bottom right corner"),
-        switch_row(
-            app,
-            "nav_dynamic_arrows",
-            "Dynamic route arrows",
-            "Shows OMSI 2's route arrows over the road",
-        ),
+        switch_row(app, "nav_dynamic_arrows", "Dynamic route arrows", "Shows OMSI 2's route arrows over the road"),
         switch_row(app, "nav_map_arrows", "Map-placed route arrows", ""),
         pick("navigator_corner", "Corner", later),
         switch_row(app, "get_up", "Ability to get up (Ctrl+Shift+G)", "Allows you to get out of the car and explore the world"),
         switch_row(app, "coll_objects", "Collisions with objects", "Enables/disables collisions with objects such as buildings, streetlights, etc."),
         switch_row(app, "coll_vehicles", "Collisions with vehicles", "Enables/Disables Collisions with Other Vehicles"),
         switch_row(app, "realistic_road", "Realistic road physics", "Tyres that slip, grip and roughness by road surface, wind on the bus; trams and trains: pantograph on the wire, body on its springs; off, vehicles drive as in OMSI 2"),
+        switch_row(app, "realistic_damage", "Realistic damage", "Dents round a blow, scratches where the vehicle slid along, windscreens that crack in a web and side windows that crumble and fall out, an engine that runs worse and smokes once hit; off, vehicles take no damage, as in OMSI 2"),
         switch_row(app, "collision_pedestrians", "Collisions with people", "Enables/disables knocking down people"),
         switch_row(app, "timetable_win", "Timetable window (Insert)", "Displays a list of all stops (only when a tour is active)"),
         switch_row(app, "trip_summary", "Trip summary", "At the end of each trip: its stops with the times planned and driven, to copy or to save"),
@@ -38,9 +39,11 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         switch_row(app, "exact_fare", "Passengers pay the exact fare", "No change is given at the cash desk"),
         switch_row(app, "full_tank", "Start with a full tank", "Each new bus starts with its tank full (many maps have no petrol station); a saved situation keeps its own"),
         switch_row(app, "pax_bad_driving", "Passengers react to bad driving", "They complain about rough driving and may get off at the next stop"),
+        switch_row(app, "pax_bad_driving_alight", "Riders may leave after rough driving", "Off: passengers complain but stay aboard").filter(|_| s.pax_bad_driving),
         switch_row(app, "pax_stop_numbers_exact", "Read the map's passenger numbers exactly", "Passengers: a stop the map gives 0.7 to keeps 0.7 people instead of being rounded up to 1 before the density multiplies, so a quiet hour (density under 1) can leave a stop empty; off: OMSI 2's own rounding"),
         switch_row(app, "passenger_connections", "Passenger connections between lines", "Optional onward trips in single player only; disabled in multiplayer"),
         slider_row(app, "passenger_transfer_percent", "Connection chance", "Probability for eligible transfers; default 20%", &|v|format!("{v:.0}%")).filter(|_|s.passenger_connections),
+        switch_row(app, "passenger_ambient_talk", "Conversations between seated passengers", "Rare optional conversations using installed voice packs"),
         switch_row(app, "passenger_hailing", "Passengers signal approaching buses", "Optional visual hailing; only effective with supported natural animations"),
         switch_row(app, "passenger_mass", "Passengers add weight to the bus", "Each rider's weight, from their .hum file, is added to the bus where they sit or stand: a full bus pulls away, brakes and climbs as the heavier vehicle it is; off, the bus weighs what its file says"),
         slider_row(app, "passenger_weight_kg", "Passenger weight", "For passengers whose file gives no weight; default 75 kg", &|v| format!("{v:.0} kg")).filter(|_| s.passenger_mass),
@@ -79,6 +82,7 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         switch_row(app, "ssao", "Ambient occlusion", later).filter(|_| shown("ssao")),
         pick("shadow_casters", "Shadows cast by", later).filter(|_| shown("shadow_casters")),
         switch_row(app, "detail_textures", "Detail texturing up close", "The ground and large walls get fine grain when close").filter(|_| shown("detail_textures")),
+        slider_row(app, "brightness", "Brightness", "All graphics modes: how bright the world's light is, whatever the map and the weather; 100 % keeps the original look", &|v| format!("{:.0} %", v * 100.0)),
         slider_row(app, "night_brightness", "Night brightness", "Enhanced graphics: how much brighter the night is shown", &|v| if v < 0.01 { "Off".to_string() } else { format!("+{v:.2}") }).filter(|_| shown("night_brightness")),
         slider_row(app, "led_glow", "LED glow", "How strongly the dots of LED destination displays glow", &|v| format!("{}/15", v as i64)).filter(|_| shown("led_glow")),
         slider_row(app, "led_mips", "LED mip strength", "Lower: sharper LED dots that shimmer from a distance; higher: calmer, softer dots", &|v| format!("{v:.2}")).filter(|_| shown("led_mips")),
@@ -97,7 +101,7 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         switch_row(app, "windy_trees", "Windy trees", "The trees' leaves bend and sway in the wind and its gusts; with no wind they stand still"),
         switch_row(app, "detailed_trees", "Detailed trees", "Close up, the trees' leaf pictures no longer show as streaks seen from the side, and their crowns get shade; costs a little graphics time"),
         switch_row(app, "road_snow", "Built-up snow on roads and roofs", "While it snows, snow builds up on the roads and on the vehicles' roofs, with ruts and tyre tracks, and thaws again; off: the weather's own snow on road, as in OMSI 2").filter(|_| shown("road_snow")),
-        switch_row(app, "procedural_dirt", "Road dirt on the vehicles", "Enhanced: the vehicles gather road dirt where it lands - spray behind the wheels and on the lower sides on wet roads, film on the back, dust when dry, slush in winter - and the rain washes it; off: the bus's own dirt, as in OMSI 2").filter(|_| shown("procedural_dirt")),
+        switch_row(app, "procedural_dirt", "Road dirt on the vehicles", "The vehicles gather road dirt where it lands - spray behind the wheels and on the lower sides on wet roads, film on the back, dust when dry, slush in winter - and the rain washes it; off: the bus's own dirt, as in OMSI 2").filter(|_| shown("procedural_dirt")),
     ]
         .into_iter()
         .flatten()
@@ -149,6 +153,7 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         switch_row(app, "ambient", "Ambience", "The place, the weather, the birds of the season and the town's life, from real recordings"),
         slider_row(app, "vol_ambient", "Ambience volume", "How loud the ambience is", &pct),
         slider_row(app, "vol_scenery", "Surroundings", "How loud the sounds of the scenery are", &pct),
+        slider_row(app, "vol_traction", "Traction", "How loud the motor of the bus you drive is (trams and trolleybuses too)", &pct),
         switch_row(app, "doppler", "Doppler effect", "Approaching sounds higher, receding ones lower"),
         switch_row(app, "audio_surround", "5.1 sound (five speakers)", "On a 5.1 system each sound comes from the speakers where it is: a door from the side it opens on, the engine from behind the cab. Two speakers only: off"),
         pick("pax_voices", "Passenger voices", "What passengers say"),
@@ -275,6 +280,7 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         pick("language", "Language", "The language of the game's interface"),
         pick("ui_theme", "Interface theme", "The colours used by the game's interface, map and pause menu"),
         pick("units", "Units", "Speeds, distances and temperatures in the game's own texts"),
+        pick("time_format", "Time format", ""),
         pick("ui_theme_pack", "Theme pack", "The look of the menus, the panels and the loading screen: openOMSI's own, or one a mod or plugin brings"),
         switch_row(app, "machine_translation", "Translate the remaining texts automatically (offline, downloads 620 MB once)", "Translates texts nobody has translated, on this machine"),
         slider_row(app, "ui_scale", "Game interface size", "The size of the texts, the menu, the timetable and the navigator", &pct),
@@ -381,213 +387,18 @@ fn add_graphics_action_rows(
     graphics.splice(at..at, upscaler_rows(app, file));
 }
 
-pub(super) fn vehicle_pages(app: &App) -> Vec<Page> {
-    let has = app.player.is_some();
-    let server = crate::input_script::on_server(&app.args);
-    let mut display: Vec<(String, String)> = Vec::new();
-    if has {
-        let typed_number = if app.menus.menu_edit_number {
-            app.menus.menu_edit.clone().unwrap_or_default()
-        } else {
-            app.player.as_ref().unwrap().vehicle.number()
-        };
-        let typed_ident = if app.menus.menu_edit_ident {
-            app.menus.menu_edit.clone().unwrap_or_default()
-        } else {
-            app.player.as_ref().unwrap().vehicle.ident()
-        };
-
-        display.push(opens(
-            "Destination display",
-            "Change the current destination",
-            "dest",
-        ));
-        display.push(opens(
-            "Depot file (HOF)",
-            "Change the current depot file (used for the timetable)",
-            "hof",
-        ));
-        display.push(opens(
-            "Fleet number",
-            "Change the vehicle's current fleet number",
-            "number",
-        ));
-        if app.net.lan.is_none()
-            && !app
-                .player
-                .as_ref()
-                .unwrap()
-                .vehicle
-                .ty
-                .paint_schemes
-                .is_empty()
-        {
-            display.push(opens(
-                "Livery",
-                "Repaint the vehicle you drive where it stands: same bus, same passengers",
-                "livery",
-            ));
-        }
-        display.push((
-            row(
-                "Custom fleet number",
-                if app.menus.menu_edit_number { 'E' } else { 'e' },
-                &typed_number,
-                "Enter custom fleet number (not from the list)",
-                None,
-            ),
-            "custom_number_edit".to_string(),
-        ));
-        display.push((
-            row(
-                "Custom plate",
-                if app.menus.menu_edit_ident { 'E' } else { 'e' },
-                &typed_ident,
-                "Enter custom plate (leave free for automatic)",
-                None,
-            ),
-            "custom_ident_edit".to_string(),
-        ));
-    }
-    if !server {
-        display.push(opens(
-            "Driver",
-            "Change the current driver profile",
-            "driver",
-        ));
-    }
-    let mut fleet: Vec<(String, String)> = Vec::new();
-    if has || !app.session.placed.is_empty() {
-        fleet.push(button(
-            "Drive the next vehicle",
-            "Switch",
-            "Take the wheel of another vehicle standing in the world",
-            "switch",
-        ));
-        // (one of them by name, rather than going through them one by one, #2026)
-        if app.session.placed.len() > 1 {
-            fleet.push(opens(
-                "Drive another vehicle",
-                "Choose which of the vehicles standing in the world to drive",
-                "switchto",
-            ));
-        }
-    }
-    fleet.push(opens(
-        "Place a vehicle",
-        "Place a vehicle of your choice",
-        "place",
-    ));
-    if has {
-        fleet.push(button(
-            "Couple",
-            "Couple",
-            "Couple the vehicle to the one in front of or behind it",
-            "couple",
-        ));
-        fleet.push(button(
-            "Uncouple",
-            "Uncouple",
-            "Separate the coupled vehicles",
-            "uncouple",
-        ));
-        if app.session.on_foot.is_none() {
-            fleet.push(button(
-                "Get up and out",
-                "Get out",
-                "Step out of your car and explore the world",
-                "getout",
-            ));
-        }
-        fleet.push(button(
-            "Remove this vehicle",
-            "Remove",
-            "Removes the current vehicle",
-            "remove",
-        ));
-        // (#728: another bus in this one's place, or this one again with its files read
-        // anew - a script or a .bus changed - without starting the game again)
-        fleet.push(button(
-            "Swap for another vehicle",
-            "Swap",
-            "Put another vehicle in this one's place and drive it",
-            "swap",
-        ));
-        fleet.push(button("Reload this vehicle", "Reload", "Read the vehicle's files again (.bus, model and sound configuration, scripts) and drive it from here", "reload"));
-    }
-    if !app.session.placed.is_empty() {
-        fleet.push(button(
-            "Remove the placed vehicles",
-            "Remove",
-            "Removes all vehicles you've placed from the world",
-            "clearplaced",
-        ));
-    }
-    let mut service: Vec<(String, String)> = Vec::new();
-    if has {
-        service.push(button(
-            "Refuel",
-            "Refuel",
-            "Fills the tank of the current vehicle",
-            "refuel",
-        ));
-        service.push(button("Wash", "Wash", "Cleans the current vehicle", "wash"));
-        service.push(button(
-            "Repair",
-            "Repair",
-            "Repairs the current vehicle",
-            "repair",
-        ));
-        service.push(button(
-            "Put back on its wheels",
-            "Reset",
-            "Return the vehicle to an upright position",
-            "reset",
-        ));
-        if !server && app.menus.navigator.is_some() {
-            service.push(button(
-                "Move on the map",
-                "Pick",
-                "Teleports you to any location on the map",
-                "teleport",
-            ));
-            service.push(opens(
-                "Teleport to a start point",
-                "Teleport to a starting point on the map",
-                "tplist",
-            ));
-        }
-    }
-    vec![
-        (
-            "Display and driver",
-            sectioned_rows(
-                display,
-                "Destination and depot",
-                &[("number", "Vehicle identification"), ("driver", "Driver")],
-            ),
-        ),
-        (
-            "Vehicles",
-            sectioned_rows(
-                fleet,
-                "Switch and place vehicles",
-                &[
-                    ("couple", "Coupling"),
-                    ("getout", "Driver"),
-                    ("remove", "Replace and remove vehicles"),
-                ],
-            ),
-        ),
-        (
-            "Service",
-            sectioned_rows(
-                service,
-                "Vehicle maintenance",
-                &[("reset", "Recovery and relocation")],
-            ),
-        ),
-    ]
+/// The tab-axle override is only available for vehicles with three or more physics axles.
+pub(crate) fn tag_axle_available(app: &App) -> bool {
+    app.player
+        .as_ref()
+        .and_then(|p| p.vehicle.rigid.as_ref())
+        .is_some_and(|rb| {
+            rb.wheel_axle
+                .iter()
+                .copied()
+                .max()
+                .is_some_and(|last| last >= 2)
+        })
 }
 
 pub(super) fn world_pages(app: &App) -> Vec<Page> {
@@ -865,13 +676,6 @@ pub(super) fn world_pages(app: &App) -> Vec<Page> {
                 }
             },
         ));
-        weather.extend(slider_row(
-            app,
-            "brightness",
-            "Brightness",
-            "Brightness of the custom weather lighting.",
-            &|v| format!("{:.0} %", v * 100.0),
-        ));
         let kind = app
             .session
             .weather
@@ -976,6 +780,8 @@ pub(super) fn world_pages(app: &App) -> Vec<Page> {
             "Place and move objects in the world.",
             "editor",
         ));
+    } else {
+        client_world::add_server_world_rows(app, &mut time, &mut weather, &mut climate);
     }
     let mut people: Vec<(String, String)> = Vec::new();
     people.extend(slider_row(
@@ -1027,6 +833,7 @@ pub(super) fn world_pages(app: &App) -> Vec<Page> {
 }
 
 /// The pages of the settings window `kind` (empty ones left out) and the one shown.
+#[rustfmt::skip]
 pub(super) fn pages_of(app: &App, kind: &ListKind) -> Option<(Vec<Page>, usize)> {
     let (pages, tab) = match kind {
         ListKind::Options(t) => (options_pages(app), *t),
@@ -1045,14 +852,15 @@ pub(super) fn pages_of(app: &App, kind: &ListKind) -> Option<(Vec<Page>, usize)>
     Some((pages, tab))
 }
 
+#[rustfmt::skip]
 fn shown_in_mode(mode: &str, key: &str) -> bool {
     let mode = crate::settings::graphics_mode(mode);
     match key {
         "shadows" | "ssao" => !matches!(mode, "vanilla" | "enhanced_plus"),
         "shadow_size" | "shadow_casters" | "detail_textures" | "road_snow" => mode != "vanilla",
         "reflections" => mode != "enhanced_plus",
-        "night_brightness" | "led_glow" | "led_mips" | "mirror_quality" | "cloud_quality"
-        | "procedural_dirt" => {
+        // (the road dirt is laid in every picture, Vanilla's too)
+        "night_brightness" | "led_glow" | "led_mips" | "mirror_quality" | "cloud_quality" => {
             matches!(mode, "enhanced" | "enhanced_plus")
         }
         // (the ray-traced picture has its own occlusion)
@@ -1114,6 +922,7 @@ pub(crate) fn page_titles(app: &App, kind: &ListKind) -> Option<(Vec<String>, us
 }
 
 #[cfg(test)]
+#[rustfmt::skip]
 mod tests {
     use super::shown_in_mode;
     use crate::game_lists::{mode_of_session, text_in_mode};
@@ -1248,8 +1057,9 @@ mod tests {
     }
 }
 
-/// The upscaler's rows of the graphics page (after the render scale's): the upscaler, and
-/// FSR 1's quality and sharpening while it is chosen, and DLSS's sharpening while it is.
+/// The upscaler's rows of the graphics page (after the render scale's): the upscaler, DLSS's
+/// or FSR 3's quality and frame generation while one is chosen, FSR 1's quality and
+/// sharpening while it is, and DLSS's sharpening while it is.
 fn upscaler_rows(app: &App, file: &serde_json::Value) -> Vec<(String, String)> {
     let fsr = app.settings.upscaler == "fsr1";
     let temporal = app.settings.temporal_upscaling().is_some();
@@ -1257,11 +1067,18 @@ fn upscaler_rows(app: &App, file: &serde_json::Value) -> Vec<(String, String)> {
         .settings
         .temporal_upscaling()
         .is_some_and(|t| t.upscaler == omsi_render::TemporalUpscaler::Dlss);
-    let offered =
-        !omsi_cfg::upscaler_files::available(&omsi_cfg::upscaler_files::program_dir()).is_empty();
-    let generation = app.settings.temporal_upscaling().is_some_and(|t| {
-        omsi_cfg::upscaler_files::frame_generation_choices().contains(&t.upscaler.as_str())
-    });
+    let dir = omsi_cfg::upscaler_files::program_dir();
+    let offered = !omsi_cfg::upscaler_files::available(&dir).is_empty();
+    // (a generator this machine has that runs with the chosen upscaler; Windows' on DirectX 12,
+    // which DLSS and FSR 3 take unless Vulkan is chosen)
+    let vulkan = cfg!(windows) && app.settings.graphics_api.eq_ignore_ascii_case("vulkan");
+    let generation = !vulkan
+        && app.settings.temporal_upscaling().is_some_and(|t| {
+            omsi_cfg::upscaler_files::wgpu_frame_generation_choices(&dir)
+                .into_iter()
+                .filter_map(omsi_render::FrameGenerationKind::parse)
+                .any(|k| k.takes(t.upscaler))
+        });
     let pct = |v: f32| format!("{:.0} %", v * 100.0);
     [
         select_row(file, "upscaler", "Upscaling", omsi_cfg::upscaler_files::menu_help(offered)),

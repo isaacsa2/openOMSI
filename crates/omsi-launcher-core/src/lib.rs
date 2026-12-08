@@ -27,11 +27,13 @@ pub mod map_uses;
 pub mod mods;
 pub mod optimise;
 pub mod plugin_catalog;
+pub mod plugin_settings;
 pub mod plugins;
 pub mod storage;
 pub use graphics_profile_transfer::{export_graphics_profile, import_graphics_profile};
 pub use graphics_profiles::*;
 mod situations;
+mod whole_file;
 pub use situations::{
     SavedSituation, delete_situation, last_situation, rename_situation, saved_situations,
 };
@@ -311,7 +313,7 @@ pub fn omsi_options(root: &Path) -> Option<OmsiOptions> {
 }
 
 pub fn save_config(c: &Config) -> Result<()> {
-    std::fs::write(config_path(), serde_json::to_vec_pretty(c)?)?;
+    whole_file::write_whole(&config_path(), &serde_json::to_vec_pretty(c)?)?;
     // the folder is looked for again: a folder that was not a complete OMSI 2 when it was
     // first chosen (still being copied, a part missing) and is now stayed "not found" until
     // the launcher was restarted, however often it was chosen and saved again
@@ -3108,6 +3110,12 @@ pub fn get_settings() -> Result<Value> {
         })
     );
     v["frame_generators"] = json!(omsi_cfg::upscaler_files::frame_generation_choices());
+    // (the wgpu game's frame generation, from its DLLs beside the game; a Mac's needs no file)
+    let game_dir =
+        find_game(&load_config_raw().game).and_then(|g| g.parent().map(Path::to_path_buf));
+    v["frame_generation_choices"] = json!(omsi_cfg::upscaler_files::wgpu_frame_generation_choices(
+        game_dir.as_deref().unwrap_or(Path::new(""))
+    ));
     // no settings of our own yet: start from what the player set in OMSI 2
     if text.is_none() {
         if let Some(o) = root().ok().and_then(|r| omsi_options(&r)) {
@@ -3474,6 +3482,7 @@ fn passenger_defaults(v: &mut Value) {
     v["passenger_connections"] = json!(false);
     v["passenger_transfer_percent"] = json!(20.0);
     v["passenger_hailing"] = json!(false);
+    v["passenger_ambient_talk"] = json!(false);
     v["passenger_full_bus_reaction"] = json!(false);
     v["pax_short_rides_stand"] = json!(false);
     // (#4014: the riders' weight on the bus's physics, off by default)
@@ -3504,6 +3513,7 @@ fn graphics_and_interface_defaults(v: &mut Value) {
     v["ui_theme"] = json!("dark");
     v["road_glare"] = json!(1.0);
     v["traffic_headlights"] = json!(1.0);
+    v["brightness"] = json!(1.0);
     v["puddles"] = json!("high"); // (apart: the literal above is at the json! macro's recursion limit)
     v["vehicle_smoke"] = json!("all");
 }
@@ -3517,6 +3527,22 @@ fn weight_value(key: &str, val: &str) -> Value {
     };
     let n = val.parse::<f64>().ok().filter(|x| x.is_finite());
     json!(n.unwrap_or(def).clamp(lo, hi))
+}
+
+fn update_and_presence_defaults(v: &mut Value) {
+    // updates from the GitHub releases: looked for when the launcher starts (and during a
+    // session, said over the navigator), installed after asking (or at once); and whether
+    // the game is counted on the website's "playing now"
+    for (k, d) in [
+        ("update_check", json!(true)),
+        ("update_auto", json!(false)),
+        ("update_notify", json!(true)),
+        ("update_channel", json!("stable")),
+        ("presence", json!(true)),
+        ("hardware_id", json!(true)),
+    ] {
+        v[k] = d;
+    }
 }
 
 // (one setting a line, as the settings file has them: rustfmt would triple it)
@@ -3617,6 +3643,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     // the people as drawn: the content's own, or the Rocketbox avatars (this computer only)
     v["character_models"] = json!("original");
     v["units"] = json!("metric");
+    v["time_format"] = json!("24h");
     // the trees' foliage bends and sways in the weather's wind
     v["windy_trees"] = json!(true);
     v["detailed_trees"] = json!(true);
@@ -3635,6 +3662,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["pax_bad_driving"] = json!(true);
     v["pax_late_tolerance_min"] = json!(5.0);
     v["pax_free_drive"] = json!("auto");
+    v["pax_bad_driving_alight"] = json!(true);
     v["pax_board_when_stopped"] = json!(false);
     passenger_defaults(&mut v);
     // the arrival half of the stops of a depot file that keeps two recordings per stop
@@ -3658,6 +3686,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
         ("collision_objects", json!(true)),
         ("collision_pedestrians", json!(true)),
         ("realistic_road_physics", json!(false)),
+        ("realistic_damage", json!(true)),
         ("head_movement", json!(true)),
         ("driverview_smooth", json!(true)),
         ("hands_in_cab", json!(false)),
@@ -3729,6 +3758,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
         ("led_glow", json!(6)),
         ("led_mips", json!(1.3)),
         ("night_brightness", json!(0.0)),
+        ("brightness", json!(1.0)),
         ("ui_scale", json!(1.0)),
         ("ui_scale_window", json!(true)),
         ("chat_size", json!(1.0)),
@@ -3745,6 +3775,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
         ("key_pedal_speed", json!(1.0)),
         ("blinker_cancel", json!(true)),
         ("ff_road_vib", json!(1.0)),
+        ("ff_impact_vib", json!(1.0)),
         ("ff_engine_vib", json!(1.0)),
         ("ff_fade", json!(0.28)),
     ] {
@@ -3772,19 +3803,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["steer_look_response"] = json!(0.25);
     v["head_idle"] = json!(0.0);
     v["head_idle_pace"] = json!(1.0);
-    // updates from the GitHub releases: looked for when the launcher starts (and during a
-    // session, said over the navigator), installed after asking (or at once); and whether
-    // the game is counted on the website's "playing now"
-    for (k, d) in [
-        ("update_check", json!(true)),
-        ("update_auto", json!(false)),
-        ("update_notify", json!(true)),
-        ("update_channel", json!("stable")),
-        ("presence", json!(true)),
-        ("hardware_id", json!(true)),
-    ] {
-        v[k] = d;
-    }
+    update_and_presence_defaults(&mut v);
     let (dynamic_arrows, map_arrows) = route_arrows_from_text(text.unwrap_or_default());
     v["nav_dynamic_arrows"] = json!(dynamic_arrows);
     v["nav_map_arrows"] = json!(map_arrows);
@@ -3806,8 +3825,8 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             "pause_quick_actions" | "ui_theme_pack" => v[&k] = json!(val),
             "anisotropy" => v[&k] = json!(val.parse::<i64>().unwrap_or(8).clamp(1, 16)),
             "msaa" | "shadow_size" => v[&k] = json!(val.parse::<i64>().unwrap_or(0)),
-            "ui_opacity" | "volume" | "vol_ai" | "vol_scenery" | "vol_ambient" | "min_obj_size"
-            | "radio_speaker" | "radio_hiss" | "radio_dropouts" => {
+            "ui_opacity" | "volume" | "vol_ai" | "vol_scenery" | "vol_traction" | "vol_ambient"
+            | "min_obj_size" | "radio_speaker" | "radio_hiss" | "radio_dropouts" => {
                 v[&k] = json!(val.parse::<f64>().unwrap_or(0.0))
             }
             "pax_density" => {
@@ -4005,6 +4024,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             | "collision_objects"
             | "collision_pedestrians"
             | "realistic_road_physics"
+            | "realistic_damage"
             | "head_movement"
             | "driverview_smooth"
             | "hands_in_cab"
@@ -4087,6 +4107,13 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
                 })
             }
             "units" => v[&k] = json!(units_setting(val)),
+            "time_format" => {
+                v[&k] = json!(if val.trim().eq_ignore_ascii_case("12h") {
+                    "12h"
+                } else {
+                    "24h"
+                })
+            }
             "ctrl_off" => v[&k] = json!(val),
             // the axes with a dead zone of their own (#1344): read by the game with the same parser
             "ctrl_deadzone_axes" => v[&k] = json!(val.replace(['\n', '\r'], " ").trim()),
@@ -4296,6 +4323,16 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
                         .unwrap_or(8642)
                 )
             }
+            "brightness" => {
+                v[&k] = json!(
+                    val.trim()
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|x| x.is_finite())
+                        .map(|x| x.clamp(0.0, 1.5))
+                        .unwrap_or(1.0)
+                )
+            }
             "night_brightness" => {
                 v[&k] = json!(
                     val.trim()
@@ -4407,7 +4444,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
                         .unwrap_or(1.0)
                 )
             }
-            "ff_road_vib" | "ff_engine_vib" => {
+            "ff_road_vib" | "ff_impact_vib" | "ff_engine_vib" => {
                 v[&k] = json!(val.parse::<f64>().map(|x| x.clamp(0.0, 4.0)).unwrap_or(1.0))
             }
             "ff_fade" => {
@@ -4511,9 +4548,11 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             | "ibis_auto_stop"
             | "pax_bad_driving"
             | "pax_no_ticket"
+            | "pax_bad_driving_alight"
             | "pax_board_when_stopped"
             | "passenger_connections"
             | "passenger_hailing"
+            | "passenger_ambient_talk"
             | "passenger_full_bus_reaction"
             | "passenger_mass"
             | "passenger_weight_fixed"
@@ -4741,12 +4780,26 @@ pub fn option_presets() -> Vec<(String, Value)> {
 pub fn save_settings(v: &Value) -> Result<()> {
     let p = data_dir().join("settings.cfg");
     let old = std::fs::read_to_string(&p).ok();
-    std::fs::write(p, settings_to_text(v, old.as_deref()))?;
+    whole_file::write_whole(&p, settings_to_text(v, old.as_deref()).as_bytes())?;
     Ok(())
 }
 
-/// The `settings.cfg` text for the page's values `v`; the lines of the `old` file that the
-/// page does not manage (keys of newer games, hand-written switches) are kept.
+/// Persist the unit and clock preferences alongside the other interface settings.
+fn write_display_settings(text: &mut String, v: &Value) {
+    text.push_str(&format!(
+        "time_format={}\n",
+        if v.get("time_format").and_then(|x| x.as_str()) == Some("12h") {
+            "12h"
+        } else {
+            "24h"
+        }
+    ));
+    text.push_str(&format!(
+        "units={}\n",
+        units_setting(v.get("units").and_then(|x| x.as_str()).unwrap_or("metric"))
+    ));
+}
+
 /// The `units` setting's value: `metric`, `uk` or `us` (the game's `units` module).
 fn units_setting(v: &str) -> &'static str {
     match v.trim().to_ascii_lowercase().as_str() {
@@ -4773,6 +4826,34 @@ fn weather_effects_text(v: &Value) -> String {
     )
 }
 
+fn write_passenger_behavior(
+    text: &mut String,
+    b: &impl Fn(&str, bool) -> u8,
+    f: &impl Fn(&str, f64) -> f64,
+) {
+    text.push_str(&format!(
+        "pax_bad_driving_alight={}\npax_board_when_stopped={}\n",
+        b("pax_bad_driving_alight", true),
+        b("pax_board_when_stopped", false)
+    ));
+    text.push_str(&format!(
+        "passenger_connections={}\npassenger_transfer_percent={}\n",
+        b("passenger_connections", false),
+        f("passenger_transfer_percent", 20.0).clamp(0.0, 100.0)
+    ));
+    text.push_str(&format!(
+        "passenger_hailing={}\npassenger_ambient_talk={}\n",
+        b("passenger_hailing", false),
+        b("passenger_ambient_talk", false)
+    ));
+    text.push_str(&format!(
+        "passenger_full_bus_reaction={}\n",
+        b("passenger_full_bus_reaction", false)
+    ));
+}
+
+/// The `settings.cfg` text for the page's values `v`; the lines of the `old` file that the
+/// page does not manage (keys of newer games, hand-written switches) are kept.
 pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
     let b = |k: &str, d: bool| v.get(k).and_then(|x| x.as_bool()).unwrap_or(d) as u8;
     // a number, also as the string a select gives
@@ -4797,7 +4878,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
             .unwrap_or("vanilla_plus"),
     );
     let text = format!(
-        "# openOMSI settings (written by the launcher)\nversion=4\nmsaa={}\nanisotropy={}\nssao={}\nshadows={}\nshadow_size={}\nnavigator={}\nui_opacity={}\nnavigator_corner={}\nboarding={}\ndetail_textures={}\nexact_fare={}\nenhanced={}\ngraphics={}\nfullscreen={}\nvsync={}\nvolume={}\ndrive_keys={}\nrender_scale={}\nview_distance={}\nlanguage={}\nvideo_memory={}\ntexture_compression={}\nchat={}\ntooltips={}\nname_tags={}\nshow_fps={}\nclouds={}\npax_density={}\nvol_ai={}\nvol_scenery={}\nmirror_size={}\ndoppler={}\naudio_surround={}\ndriver={}\nmax_fps={}\nmin_obj_size={}\nmax_obj_dist={}\n",
+        "# openOMSI settings (written by the launcher)\nversion=4\nmsaa={}\nanisotropy={}\nssao={}\nshadows={}\nshadow_size={}\nnavigator={}\nui_opacity={}\nnavigator_corner={}\nboarding={}\ndetail_textures={}\nexact_fare={}\nenhanced={}\ngraphics={}\nfullscreen={}\nvsync={}\nvolume={}\ndrive_keys={}\nrender_scale={}\nview_distance={}\nlanguage={}\nvideo_memory={}\ntexture_compression={}\nchat={}\ntooltips={}\nname_tags={}\nshow_fps={}\nclouds={}\npax_density={}\nvol_ai={}\nvol_scenery={}\nvol_traction={}\nmirror_size={}\ndoppler={}\naudio_surround={}\ndriver={}\nmax_fps={}\nmin_obj_size={}\nmax_obj_dist={}\n",
         n("msaa", 4),
         n("anisotropy", 8),
         b("ssao", true),
@@ -4846,6 +4927,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         f("pax_density", 1.0),
         f("vol_ai", 1.0),
         f("vol_scenery", 1.0),
+        f("vol_traction", 1.0),
         match n("mirror_size", 256) {
             0 => 0,
             x => x.clamp(64, 2048),
@@ -4897,7 +4979,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         b("precision_zoom", false),
     );
     let text = format!(
-        "{text}nav_dynamic_arrows={dynamic_arrows}\nnav_map_arrows={map_arrows}\npax_voices={}\nnav_ai={}\nnav_ai_cars={}\nnav_surface={}\nnav_3d={}\nnav_classic_2d={}\nnav_widget={}\nnav_size={}\nget_up={}\ntime_speed={}\nmachine_translation={}\nshadow_casters={}\nshadow_blobs={}\nlamp_shadows={}\nctrl_deadzone={}\nupdate_check={}\nupdate_auto={}\nupdate_notify={}\npresence={}\nhardware_id={}\nreflections={}\nmouse_sens={}\nmouse_pedal_strength={}\ngraphics_api={}\nctrl_off={}\nsteering_linear={}\nold_steering={}\nred_steer_spd={}\nff_invert={}\nwheel_range={}\nwheel_lock={}\ncab_wheel_rotation={}\nfov={}\ncamera_collision={}\npedal_throttle={}\npedal_brake={}\nseat_x={}\nseat_y={}\nseat_z={}\nseat_pitch_deg={}\nsteer_look={}\nhead_tracking={}\nhead_tracking_yaw_sens={}\nhead_tracking_pitch_sens={}\nhead_tracking_roll_sens={}\nhead_tracking_x_sens={}\nhead_tracking_y_sens={}\nhead_tracking_z_sens={}\nhead_tracking_invert_yaw={}\nhead_tracking_invert_pitch={}\nhead_tracking_invert_roll={}\nhead_tracking_invert_x={}\nhead_tracking_invert_y={}\nhead_tracking_invert_z={}\nff_enabled={}\nbrake_hold={}\nauto_clutch={}\nmomentary_gears={}\nauto_shift={}\nled_glow={}\nled_mips={}\nnight_brightness={}\nui_scale={}\nui_scale_window={}\nchat_size={}\nnotes={}\nnotes_driving={}\nnotes_script={}\nnotes_trip={}\nnotes_tickets={}\nmouse_steering={}\nmouse_right_off={}\nmouse_smooth={}\nmouse_hold={}\nblinker_cancel={}\nff_road_vib={}\nff_engine_vib={}\nff_fade={}\n",
+        "{text}nav_dynamic_arrows={dynamic_arrows}\nnav_map_arrows={map_arrows}\npax_voices={}\nnav_ai={}\nnav_ai_cars={}\nnav_surface={}\nnav_3d={}\nnav_classic_2d={}\nnav_widget={}\nnav_size={}\nget_up={}\ntime_speed={}\nmachine_translation={}\nshadow_casters={}\nshadow_blobs={}\nlamp_shadows={}\nctrl_deadzone={}\nupdate_check={}\nupdate_auto={}\nupdate_notify={}\npresence={}\nhardware_id={}\nreflections={}\nmouse_sens={}\nmouse_pedal_strength={}\ngraphics_api={}\nctrl_off={}\nsteering_linear={}\nold_steering={}\nred_steer_spd={}\nff_invert={}\nwheel_range={}\nwheel_lock={}\ncab_wheel_rotation={}\nfov={}\ncamera_collision={}\npedal_throttle={}\npedal_brake={}\nseat_x={}\nseat_y={}\nseat_z={}\nseat_pitch_deg={}\nsteer_look={}\nhead_tracking={}\nhead_tracking_yaw_sens={}\nhead_tracking_pitch_sens={}\nhead_tracking_roll_sens={}\nhead_tracking_x_sens={}\nhead_tracking_y_sens={}\nhead_tracking_z_sens={}\nhead_tracking_invert_yaw={}\nhead_tracking_invert_pitch={}\nhead_tracking_invert_roll={}\nhead_tracking_invert_x={}\nhead_tracking_invert_y={}\nhead_tracking_invert_z={}\nff_enabled={}\nbrake_hold={}\nauto_clutch={}\nmomentary_gears={}\nauto_shift={}\nled_glow={}\nled_mips={}\nnight_brightness={}\nbrightness={}\nui_scale={}\nui_scale_window={}\nchat_size={}\nnotes={}\nnotes_driving={}\nnotes_script={}\nnotes_trip={}\nnotes_tickets={}\nmouse_steering={}\nmouse_right_off={}\nmouse_smooth={}\nmouse_hold={}\nblinker_cancel={}\nff_road_vib={}\nff_impact_vib={}\nff_engine_vib={}\nff_fade={}\n",
         match v
             .get("pax_voices")
             .and_then(|x| x.as_str())
@@ -5002,6 +5084,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         n("led_glow", 6).clamp(0, 15),
         f("led_mips", 1.3).clamp(0.0, 4.0),
         f("night_brightness", 0.0).clamp(0.0, 3.0),
+        f("brightness", 1.0).clamp(0.0, 1.5),
         f("ui_scale", 1.0).clamp(0.5, 2.0),
         b("ui_scale_window", true),
         f("chat_size", 1.0).clamp(0.5, 3.0),
@@ -5016,6 +5099,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         b("mouse_hold", true),
         b("blinker_cancel", true),
         f("ff_road_vib", 1.0).clamp(0.0, 4.0),
+        f("ff_impact_vib", 1.0).clamp(0.0, 4.0),
         f("ff_engine_vib", 1.0).clamp(0.0, 4.0),
         f("ff_fade", 0.28).clamp(0.0, 1.5),
     );
@@ -5296,6 +5380,10 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
     text.push_str(&format!("detailed_trees={}\n", b("detailed_trees", true)));
     text.push_str(&format!("road_snow={}\n", b("road_snow", false)));
     text.push_str(&format!("procedural_dirt={}\n", b("procedural_dirt", true)));
+    text.push_str(&format!(
+        "realistic_damage={}\n",
+        b("realistic_damage", true)
+    ));
     text.push_str(&format!("sim_thread={}\n", b("sim_thread", false)));
     text.push_str(&format!("mx_graphics={}\n", b("mx_graphics", false)));
     text.push_str(&format!(
@@ -5359,23 +5447,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
             _ => "auto",
         }
     ));
-    text.push_str(&format!(
-        "pax_board_when_stopped={}\n",
-        b("pax_board_when_stopped", false)
-    ));
-    text.push_str(&format!(
-        "passenger_connections={}\npassenger_transfer_percent={}\n",
-        b("passenger_connections", false),
-        f("passenger_transfer_percent", 20.0).clamp(0.0, 100.0)
-    ));
-    text.push_str(&format!(
-        "passenger_hailing={}\n",
-        b("passenger_hailing", false)
-    ));
-    text.push_str(&format!(
-        "passenger_full_bus_reaction={}\n",
-        b("passenger_full_bus_reaction", false)
-    ));
+    write_passenger_behavior(&mut text, &b, &f);
     text.push_str(&format!(
         "passenger_mass={}\npassenger_weight_kg={}\npassenger_weight_fixed={}\npassenger_weight_spread={}\n",
         b("passenger_mass", false),
@@ -5424,10 +5496,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
             "original"
         }
     ));
-    text.push_str(&format!(
-        "units={}\n",
-        units_setting(v.get("units").and_then(|x| x.as_str()).unwrap_or("metric"))
-    ));
+    write_display_settings(&mut text, v);
     text.push_str(&format!(
         "head_tracking_source={}\ntobii_edges={}\nhead_tracking_smoothing={}\nhead_tracking_dead_zone={}\n",
         head_tracking_source(v.get("head_tracking_source").and_then(|x| x.as_str()).unwrap_or("auto")),
@@ -5595,10 +5664,32 @@ pub fn check_join(text: &str) -> Value {
 // ---------------------------------------------------------------------------------------
 // small services for the window
 
-/// A line into ~/.openomsi/launcher.log.
+/// How the desktop launcher (`openomsi-launcher-app`) ends when it cannot show its window,
+/// read by the game's start guard (omsi-guard's `launcher_link`), which then tells the player
+/// what to do and offers the game's own menu instead. A panic still ends it with Rust's 101.
+pub mod launcher_exit {
+    /// The web view did not start (WebView2 or WebKitGTK refused the window).
+    pub const WEBVIEW_FAILED: i32 = 3;
+    /// Windows has no usable WebView2 runtime (none registered, or its files are gone).
+    pub const WEBVIEW_MISSING: i32 = 4;
+    /// Set by a launcher started on its own when it hands the failure to the game program:
+    /// what went wrong, in English, for the guard's message.
+    pub const FAILED_ENV: &str = "OPENOMSI_LAUNCHER_FAILED";
+}
+
+/// The launcher's log: ~/.openomsi/launcher.log (on Windows in the openOMSI data folder).
+pub fn launcher_log_path() -> std::path::PathBuf {
+    data_dir().join("launcher.log")
+}
+
+/// A line into ~/.openomsi/launcher.log. The log is kept below 1 MB: past that the old part
+/// becomes launcher.log.old, so the lines of the last starts are always there to attach.
 pub fn log_to_file(line: &str) {
     use std::io::Write;
-    let p = data_dir().join("launcher.log");
+    let p = launcher_log_path();
+    if std::fs::metadata(&p).is_ok_and(|m| m.len() > 1 << 20) {
+        let _ = std::fs::rename(&p, p.with_extension("log.old"));
+    }
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)

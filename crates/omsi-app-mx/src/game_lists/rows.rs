@@ -128,8 +128,8 @@ pub(super) fn steps_of(verb: &str) -> Option<Vec<f32>> {
         "chat_size" => (5..=30).map(|v| v as f32 * 0.1).collect(),
         "ui_opacity" => (4..=20).map(|v| v as f32 * 0.05).collect(),
         "voice_volume" | "voice_mic_gain" => (0..=40).map(|v| v as f32 * 0.05).collect(),
-        "vol_ai" | "vol_scenery" | "vol_ambient" | "radio_speaker" | "radio_hiss"
-        | "radio_dropouts" => (0..=20).map(|v| v as f32 * 0.05).collect(),
+        "vol_ai" | "vol_scenery" | "vol_traction" | "vol_ambient" | "radio_speaker"
+        | "radio_hiss" | "radio_dropouts" => (0..=20).map(|v| v as f32 * 0.05).collect(),
         "wheel_range" => (6..=60).map(|v| v as f32 * 30.0).collect(),
         "cab_wheel_rotation" => std::iter::once(0.0)
             .chain((6..=60).map(|v| v as f32 * 30.0))
@@ -215,7 +215,7 @@ pub(super) fn cloud_index(kind: &str) -> Option<usize> {
 pub(super) fn custom_state(app: &App) -> crate::weather_setup::CustomWeather {
     if let Some(mut c) = crate::weather_setup::custom_weather(app.args.weather.as_deref()) {
         // Wetness keeps evolving while driving; never restore an old serialized value just
-        // because another custom field (brightness, humidity, etc.) was edited.
+        // because another custom field (humidity, etc.) was edited.
         c.road_wetness = app.session.wetness;
         return c;
     }
