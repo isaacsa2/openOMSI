@@ -15,6 +15,10 @@ const SHADOW_BIAS_CLOSE: f32 = 0.025;
 // within the filter radius (acne), which a big constant bias used to hide. `lvp` is the
 // cascade's light matrix (orthographic, so the map from the world is affine).
 fn shadow_receiver_slope(lvp: mat4x4<f32>, n: vec3<f32>) -> vec2<f32> {
+    // Low uses the hardware's compact comparison filter, not the wide receiver plane.
+    if (camera.shadow.y >= 1.0 / 512.0) {
+        return vec2<f32>(0.0);
+    }
     // For the orthographic light projection, the receiver plane can be
     // solved directly from the matrix rows and its normal. By the scalar
     // triple-product identity, the old tangent-basis determinant is
@@ -78,6 +82,11 @@ fn shadow_tent_weights(t0: vec2<f32>, p: vec2<f32>, r: f32) -> vec4<f32> {
 
 fn shadow_tent_near(uv: vec2<f32>, size: f32, origin: vec2<f32>, z: f32, slope: vec2<f32>, widen: f32, bias: f32) -> f32 {
     let dims = vec2<f32>(2.0, 1.0) * shadow_map_size();
+    if (shadow_map_size() <= 512.0) {
+        // Stay inside this cascade's atlas rectangle, even along its edge.
+        let p = clamp(uv * size, vec2<f32>(0.5), vec2<f32>(size - 0.5));
+        return textureSampleCompareLevel(t_shadow, s_shadow, (origin + p) / dims, z - bias);
+    }
     let pl = shadow_tent_place(uv, size, widen);
     let k = max(1.0, floor(widen + 0.5));
     let r = SHADOW_TENT * k;
@@ -99,6 +108,11 @@ fn shadow_tent_near(uv: vec2<f32>, size: f32, origin: vec2<f32>, z: f32, slope: 
 
 fn shadow_tent_far(uv: vec2<f32>, size: f32, z: f32, slope: vec2<f32>, widen: f32, bias: f32) -> f32 {
     let dims = vec2<f32>(shadow_map_size(), camera.lamp_atlas.z);
+    if (shadow_map_size() <= 512.0) {
+        // Do not let the comparison sample spill into the lamp tiles below.
+        let p = clamp(uv * size, vec2<f32>(0.5), vec2<f32>(size - 0.5));
+        return textureSampleCompareLevel(t_shadow_far, s_shadow, p / dims, z - bias);
+    }
     let pl = shadow_tent_place(uv, size, widen);
     let k = max(1.0, floor(widen + 0.5));
     let r = SHADOW_TENT * k;

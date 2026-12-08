@@ -3812,6 +3812,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["ui_theme"] = json!(ui_theme_from_text(t));
     let mut version = 0;
     let mut graphics: Option<&str> = None;
+    let mut explicit_shadows = false;
     for line in t.lines() {
         let line = line.trim();
         if line.starts_with('#') || line.starts_with(';') {
@@ -3821,6 +3822,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             continue;
         };
         let (k, val) = (setting_key(k), val.trim());
+        explicit_shadows |= k == "shadows";
         let b = |x: &str| matches!(x.to_ascii_lowercase().as_str(), "1" | "true" | "on" | "yes");
         match k.as_str() {
             "pause_quick_actions" | "ui_theme_pack" => v[&k] = json!(val),
@@ -4644,7 +4646,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     if version == 3 && v["passenger_animation"] == "enhanced" {
         v["passenger_animation"] = json!("original");
     }
-    if version < 5 && v["graphics"] == "vanilla" && v["shadows"] == true {
+    if v["graphics"] == "vanilla" && (version < 5 || !explicit_shadows) {
         v["shadows"] = json!(false);
     }
     v
@@ -4888,7 +4890,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         n("msaa", 2),
         n("anisotropy", 8),
         b("ssao", true),
-        b("shadows", true),
+        b("shadows", graphics != "vanilla"),
         n("shadow_size", 2048),
         b("navigator", true),
         f("ui_opacity", 0.85),

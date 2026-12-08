@@ -827,7 +827,10 @@ impl Renderer {
             *c.entry("main material binds by material").or_default() += binds_m as f64;
             *c.entry("prepass batches").or_default() += prepass_batches.len() as f64;
             *c.entry("shadow batches").or_default() +=
-                (shadow_batches[0].len() + shadow_batches[1].len()) as f64;
+                (shadow_batches[0].len() + shadow_batches[1].len() + shadow_batches[2].len()) as f64;
+            *c.entry("shadow near batches").or_default() += shadow_batches[0].len() as f64;
+            *c.entry("shadow far batches").or_default() += shadow_batches[1].len() as f64;
+            *c.entry("shadow close batches").or_default() += shadow_batches[2].len() as f64;
             // triangles each pass draws (thousands), the geometry the GPU goes through
             let tris = |bs: &[Batch]| {
                 bs.iter()
@@ -869,28 +872,33 @@ impl Renderer {
             self.draw_audit_at = std::time::Instant::now();
             // (batches, draws, triangles) per asset: what the CPU encodes and what the GPU
             // goes through
-            let mut assets: HashMap<&str, (usize, usize, u64)> = HashMap::new();
-            for b in main_batches {
+            let mut assets: HashMap<(&str, &str), (usize, usize, u64)> = HashMap::new();
+            for (pass, b) in main_batches
+                .iter()
+                .map(|b| ("main", b))
+                .chain(plan.cab_batches.iter().map(|b| ("cab", b)))
+                .chain(plan.rain_batches.iter().map(|b| ("rain", b)))
+            {
                 let source = scene.meshes[b.mesh as usize]
                     .source
                     .as_deref()
                     .unwrap_or("procedural / vehicle");
-                let cost = assets.entry(source).or_default();
+                let cost = assets.entry((pass, source)).or_default();
                 cost.0 += 1;
                 cost.1 += b.instances.len();
                 cost.2 += b.count as u64 / 3 * b.instances.len() as u64;
             }
             let mut assets: Vec<_> = assets.into_iter().collect();
             assets.sort_unstable_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
-            for (source, (batches, draws, tris)) in assets.iter().take(12) {
+            for ((pass, source), (batches, draws, tris)) in assets.iter().take(12) {
                 log::info!(
-                    "draw audit: {batches} batches, {draws} draws, {tris} triangles: {source}"
+                    "draw audit: {batches} batches, {draws} draws, {tris} triangles: {source} ({pass})"
                 );
             }
             assets.sort_unstable_by(|a, b| b.1.2.cmp(&a.1.2).then(a.0.cmp(b.0)));
-            for (source, (batches, draws, tris)) in assets.iter().take(12) {
+            for ((pass, source), (batches, draws, tris)) in assets.iter().take(12) {
                 log::info!(
-                    "triangle audit: {tris} triangles in {draws} draws ({batches} batches): {source}"
+                    "triangle audit: {tris} triangles in {draws} draws ({batches} batches): {source} ({pass})"
                 );
             }
         }

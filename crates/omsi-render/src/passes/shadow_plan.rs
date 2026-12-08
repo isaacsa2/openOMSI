@@ -210,7 +210,7 @@ impl Renderer {
             (far_m.project_point3(cam_rel) - far_wanted.project_point3(cam_rel)).length() > 0.12;
         let redraw_far = draw_shadows
             && (phase.far_due_for_size(self.options.shadow_size)
-                || far_age >= ShadowPhase::far_max_age(self.options.shadow_size)
+                || far_age as u64 >= u64::from(ShadowPhase::far_max_age(self.options.shadow_size))
                 || far_moved
                 || far_m == Mat4::IDENTITY
                 || far_origin != scene.render_origin

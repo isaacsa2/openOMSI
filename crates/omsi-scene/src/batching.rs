@@ -2,6 +2,27 @@
 use super::*;
 use crate::spline_layers::SplineLayer;
 
+/// Combine adjacent, contiguous index ranges with the same material without
+/// changing index order. Non-contiguous ranges and authored material barriers stay.
+fn coalesce_spline_ranges(ranges: &mut Vec<(u32, u32, u32)>) {
+    let mut write = 0usize;
+    for read in 0..ranges.len() {
+        let (start, count, slot) = ranges[read];
+        if write > 0 {
+            let prev = &mut ranges[write - 1];
+            if prev.2 == slot && prev.0.checked_add(prev.1) == Some(start) {
+                if let Some(total) = prev.1.checked_add(count) {
+                    prev.1 = total;
+                    continue;
+                }
+            }
+        }
+        ranges[write] = (start, count, slot);
+        write += 1;
+    }
+    ranges.truncate(write);
+}
+
 /// Short static spline segments with matching materials share a mesh within a 48 m cell.
 /// Their coordinates, material order, terrain mapping and shadow flag stay intact; long segments retain
 /// their own culling bounds. The original meshes remain in the staging/collision data.
@@ -22,7 +43,7 @@ pub(super) fn batch_static_splines(
     let mut signatures = HashMap::new();
     let mut type_materials = HashMap::new();
     let material_batching = !omsi_cfg::flags::OMSI_NO_MATERIAL_SPLINE_BATCHING.is_set();
-    for (mesh, ty, casts, sort_origin, level) in splines {
+    for (mut mesh, ty, casts, sort_origin, level) in splines {
         let (lo, hi) = mesh.positions.iter().fold(
             (
                 glam::Vec3::splat(f32::INFINITY),
@@ -38,6 +59,12 @@ pub(super) fn batch_static_splines(
                 .get(r.2 as usize)
                 .is_some_and(|t| t.alpha >= 2)
         });
+        // Normalize only opaque/cutout segments; the blend path keeps its exact authored draws.
+        if !blended && mesh.ranges.windows(2).any(|w| {
+            w[0].2 == w[1].2 && w[0].0.checked_add(w[0].1) == Some(w[1].0)
+        }) {
+            coalesce_spline_ranges(&mut Arc::make_mut(&mut mesh).ranges);
+        }
         let short = !blended && centre.is_finite() && (hi - lo).length() <= 48.0;
         let group = if short {
             let slots: Vec<_> = mesh.ranges.iter().map(|r| r.2).collect();
@@ -675,5 +702,20 @@ impl GpuCache {
             }
         }
         freed_types
+    }
+}
+
+#[cfg(test)]
+mod spline_range_tests {
+    use super::coalesce_spline_ranges;
+
+    #[test]
+    fn only_contiguous_equal_slots_are_coalesced() {
+        let mut ranges = vec![(0, 3, 1), (3, 6, 1), (9, 3, 2), (12, 3, 1), (18, 3, 1)];
+        coalesce_spline_ranges(&mut ranges);
+        assert_eq!(ranges, vec![(0, 9, 1), (9, 3, 2), (12, 3, 1), (18, 3, 1)]);
+        let mut empty = Vec::new();
+        coalesce_spline_ranges(&mut empty);
+        assert!(empty.is_empty());
     }
 }
