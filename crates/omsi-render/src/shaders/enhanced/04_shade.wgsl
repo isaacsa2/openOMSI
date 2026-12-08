@@ -1,3 +1,6 @@
+// Diagnostic: only valid traced sun-shadow receivers bypass the cutout map.
+const RT_SUN_ONLY: bool = false;
+
 fn shade_enhanced(in: FsIn, puddle_weight: ptr<function, vec2<f32>>, night_glow: ptr<function, f32>, capture: bool, eye: vec3<f32>) -> vec4<f32> {
     *night_glow = 0.0;
     // (the pane's water, read once for the uses below)
@@ -684,6 +687,11 @@ fn shade_enhanced(in: FsIn, puddle_weight: ptr<function, vec2<f32>>, night_glow:
                 // A fully blocked traced ray cannot gain light from a raster map.
                 // Keep cutout and untraced-surface fallbacks for every other case.
                 shadow = 0.0;
+            } else if (RT_SUN_ONLY && !thin && !capture && camera.clouds.w > 1.5
+                && traced.w > 0.5 && traced.z >= 0.0) {
+                // A/B only: leaf/fence shadows on otherwise traced solid receivers
+                // may disappear. Keep all fallback passes for unsupported receivers.
+                shadow = traced.z;
             } else {
                 shadow = sun_shadow_soft(in.world, n, thin);
                 if (traced.w > 0.5 && traced.z >= 0.0) {

@@ -574,6 +574,7 @@ comparing the two.
 | `OMSI_NO_RENDER_POOL` | flag | No encoding thread pool for rendering. |
 | `OMSI_NO_RT` | flag | No ray queries (Enhanced+ draws as Enhanced). |
 | `OMSI_NO_RT_FRAME` | flag | Ray queries kept but nothing traced. |
+| `OMSI_RT_SUN_ONLY` | flag | A/B: traced sun shadows only on valid solid RT receivers; preserve fallback passes but cutout shadows on solids may be lost. |
 | `OMSI_NO_RT_GRADE` | flag | Enhanced+ without its colour grade. |
 | `OMSI_NO_SHADOWS` | flag | No shadows. |
 | `OMSI_NO_SMOKE` | flag | No smoke. |

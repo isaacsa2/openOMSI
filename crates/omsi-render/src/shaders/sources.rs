@@ -381,6 +381,11 @@ fn scene_shader_forms_with_scene(
         shaders::enhanced_part(),
     ]
     .join("\n");
+    let src = if omsi_cfg::flags::OMSI_RT_SUN_ONLY.is_set() {
+        src.replace("const RT_SUN_ONLY: bool = false;", "const RT_SUN_ONLY: bool = true;")
+    } else {
+        src
+    };
     // Enhanced+: the enhanced pass writes the reflections' surfaces as well (`GBUF_FORMAT`)
     let src = if rt_gbuf() {
         src.replace("//RT ", "")

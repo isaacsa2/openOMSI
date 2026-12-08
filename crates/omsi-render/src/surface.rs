@@ -165,6 +165,21 @@ pub(crate) fn present_mode(
     }
 }
 
+/// The automatic-mode selection in the pinned wgpu-core's surface configuration.
+/// This reports the configured fallback, not the OS compositor's actual scanout timing.
+fn configured_present_mode(
+    mode: wgpu::PresentMode,
+    supported: &[wgpu::PresentMode],
+) -> Option<wgpu::PresentMode> {
+    use wgpu::PresentMode::*;
+    let fallbacks: &[wgpu::PresentMode] = match mode {
+        AutoVsync => &[FifoRelaxed, Fifo],
+        AutoNoVsync => &[Immediate, Mailbox, Fifo],
+        _ => return supported.contains(&mode).then_some(mode),
+    };
+    fallbacks.iter().copied().find(|m| supported.contains(m))
+}
+
 /// The surface's present modes, asked of the driver only for `OMSI_PRESENT_MODE` (`set_vsync` runs every frame).
 fn listed_modes(
     surface: &wgpu::Surface<'_>,
@@ -260,10 +275,11 @@ impl<'w> SurfaceState<'w> {
         if own.is_none() {
             configure_surface(&surface, &renderer.device, &config)?;
             if let Some(adapter) = renderer.adapter.as_ref() {
+                let modes = surface.get_capabilities(adapter).present_modes;
+                let selected = configured_present_mode(config.present_mode, &modes);
                 log::info!(
-                    "surface: requested {:?}, supported {:?}, frame latency {}",
+                    "surface: requested {:?}, selected {selected:?}, supported {modes:?}, frame latency {}",
                     config.present_mode,
-                    surface.get_capabilities(adapter).present_modes,
                     config.desired_maximum_frame_latency
                 );
             }
@@ -544,6 +560,11 @@ impl<'w> SurfaceState<'w> {
         // (two frames in flight: see `new_with`)
         self.config.desired_maximum_frame_latency = 2;
         self.surface.configure(&renderer.device, &self.config);
+        if let Some(adapter) = renderer.adapter.as_ref() {
+            let modes = self.surface.get_capabilities(adapter).present_modes;
+            let selected = configured_present_mode(mode, &modes);
+            log::info!("surface: selected {selected:?}, supported {modes:?}");
+        }
     }
 }
 
@@ -616,5 +637,23 @@ pub fn switch_frame_generation(
             log::error!("the window's surface could not be made again: {e:#}");
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod present_mode_tests {
+    use super::configured_present_mode;
+    use wgpu::PresentMode::*;
+
+    #[test]
+    fn configured_mode_matches_pinned_wgpu_fallback_order() {
+        let modes = [Fifo, Mailbox, Immediate, FifoRelaxed];
+        assert_eq!(configured_present_mode(AutoNoVsync, &modes), Some(Immediate));
+        assert_eq!(configured_present_mode(AutoVsync, &modes), Some(FifoRelaxed));
+        assert_eq!(configured_present_mode(Mailbox, &modes), Some(Mailbox));
+        let limited = [Fifo, Mailbox];
+        assert_eq!(configured_present_mode(AutoNoVsync, &limited), Some(Mailbox));
+        assert_eq!(configured_present_mode(AutoVsync, &limited), Some(Fifo));
+        assert_eq!(configured_present_mode(Immediate, &limited), None);
     }
 }
