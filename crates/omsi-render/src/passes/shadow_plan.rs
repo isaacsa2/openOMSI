@@ -65,6 +65,26 @@ impl ShadowPhase {
     pub(crate) fn far_due(self) -> bool {
         self.0 % 4 == 1
     }
+
+    fn near_due_for_size(self, size: u32) -> bool {
+        if size <= 512 {
+            self.0 % 4 == 0
+        } else {
+            self.near_due()
+        }
+    }
+
+    fn far_due_for_size(self, size: u32) -> bool {
+        if size <= 512 {
+            self.0 % 8 == 1
+        } else {
+            self.far_due()
+        }
+    }
+
+    fn far_max_age(size: u32) -> u32 {
+        if size <= 512 { 7 } else { 3 }
+    }
 }
 
 impl Renderer {
@@ -82,7 +102,9 @@ impl Renderer {
         } else {
             lighting.sun_dir.normalize_or_zero()
         };
-        let casts = lighting.casts_sun_shadows() || moon_shadows;
+        // Vanilla uses the authored OMSI shadow meshes, not solar cascades.
+        // Keep precipitation and artificial-light maps independent of this choice.
+        let casts = !lighting.classic && (lighting.casts_sun_shadows() || moon_shadows);
         // A mirror's picture (a texture, no overlays) has no shadow pass: it looks the window's
         // cascades up as they were last drawn, with their own matrices. They are the sun's
         // for this origin, or the mirror has no shadows (the first frames, a moved origin).
@@ -141,7 +163,7 @@ impl Renderer {
         let near_jumped =
             (near_m.project_point3(cam_rel) - near_wanted.project_point3(cam_rel)).length() > 0.03;
         let redraw_near = draw_shadows
-            && (phase.near_due()
+            && (phase.near_due_for_size(self.options.shadow_size)
                 || near_jumped
                 || near_m == Mat4::IDENTITY
                 || near_origin != scene.render_origin
@@ -187,8 +209,8 @@ impl Renderer {
         let far_moved =
             (far_m.project_point3(cam_rel) - far_wanted.project_point3(cam_rel)).length() > 0.12;
         let redraw_far = draw_shadows
-            && (phase.far_due()
-                || far_age >= 3
+            && (phase.far_due_for_size(self.options.shadow_size)
+                || far_age >= ShadowPhase::far_max_age(self.options.shadow_size)
                 || far_moved
                 || far_m == Mat4::IDENTITY
                 || far_origin != scene.render_origin
@@ -322,6 +344,7 @@ impl Renderer {
             draw_shadows && redraw_far,
             draw_shadows,
         ];
+        let any_solar = active.iter().any(|&a| a);
         let boxes = [
             (SHADOW_RANGE, light_view_proj, 0.4f32),
             (SHADOW_RANGE_FAR, light_view_proj_far, 6.0),
@@ -390,7 +413,7 @@ impl Renderer {
                     && lamp_reach(c, r);
                 let mut hits = [false; 3];
                 for (cascade, &(range, lvp, min_radius)) in boxes.iter().enumerate() {
-                    if !active[cascade] {
+                    if !caster || !active[cascade] {
                         continue;
                     }
                     if m.bounds_radius > 0.0 && m.bounds_radius < min_radius {
@@ -578,7 +601,7 @@ impl Renderer {
                 }
             }
         };
-        if active.iter().any(|a| *a) || !lamp_shadows.is_empty() || precip_box.is_some() {
+        if any_solar || !lamp_shadows.is_empty() || precip_box.is_some() {
             let n = scene.instances.len();
             let parts = instance_parts(self.encoding_pool.as_ref(), n);
             let chunk = n.div_ceil(parts).div_ceil(CULL_BLOCK) * CULL_BLOCK;
@@ -593,9 +616,12 @@ impl Renderer {
                             lc.x.abs() <= 1.0 + rr && lc.y.abs() <= 1.0 + rr
                         })
                         || boxes.iter().enumerate().any(|(k, &(range, lvp, _))| {
+                            if !active[k] {
+                                return false;
+                            }
                             let lc = lvp.project_point3(c);
                             let rr = r / range;
-                            active[k] && lc.x.abs() <= 1.0 + rr && lc.y.abs() <= 1.0 + rr
+                            lc.x.abs() <= 1.0 + rr && lc.y.abs() <= 1.0 + rr
                         })
                 })
             };
@@ -667,6 +693,24 @@ mod tests {
             far += p.far_due() as u32;
         }
         assert_eq!((near, far), (200, 100));
+    }
+
+    #[test]
+    fn low_resolution_cascades_take_turns_with_lower_update_rate() {
+        let (mut near, mut far) = (0, 0);
+        for n in 0..400 {
+            let p = ShadowPhase(n);
+            let near_due = p.near_due_for_size(512);
+            let far_due = p.far_due_for_size(512);
+            assert!(!(near_due && far_due), "frame {n}");
+            near += near_due as u32;
+            far += far_due as u32;
+            assert_eq!(p.near_due_for_size(1024), p.near_due());
+            assert_eq!(p.far_due_for_size(2048), p.far_due());
+        }
+        assert_eq!((near, far), (100, 50));
+        assert_eq!(ShadowPhase::far_max_age(512), 7);
+        assert_eq!(ShadowPhase::far_max_age(1024), 3);
     }
 
     /// A mirror reads the window's maps, so solid casters stay in the near and close

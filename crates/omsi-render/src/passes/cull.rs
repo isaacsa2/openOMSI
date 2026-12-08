@@ -164,7 +164,8 @@ impl Renderer {
             let z = -v.z; // distance along the view direction
             // camera inside the sphere: drawn whatever the frustum says, but the
             // object's LOD still chooses (all levels of a building stood in at once)
-            let inside = v.length() <= r;
+            let distance = v.length();
+            let inside = distance <= r;
             if !inside && z + r < camera.near {
                 return None;
             }
@@ -228,7 +229,7 @@ impl Renderer {
                 }
                 size
             } else if m.bounds_radius > 0.0 {
-                object_screen_size(r, v.length(), fov_y)
+                object_screen_size(r, distance, fov_y)
             } else {
                 f32::MAX
             };

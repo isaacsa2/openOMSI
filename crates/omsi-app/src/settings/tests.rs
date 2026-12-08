@@ -1317,3 +1317,16 @@ fn mouse_hold_is_read_and_written_back() {
     }
     assert!(!Settings::from_text("mouse_hold=off\n").mouse_hold);
 }
+
+#[test]
+fn vanilla_shadow_meshes_follow_the_explicit_shadow_choice() {
+    let default = Settings::from_text("version=5\ngraphics=vanilla\n");
+    assert!(!default.shadows);
+    assert!(!default.render_options().shadow_blobs);
+    let on = Settings::from_text("version=5\ngraphics=vanilla\nshadows=1\n");
+    assert!(on.render_options().shadow_blobs);
+    let off = Settings::from_text("version=5\ngraphics=vanilla\nshadows=0\n");
+    assert!(!off.render_options().shadow_blobs);
+    let plus = Settings::from_text("version=5\ngraphics=vanilla_plus\nshadows=0\n");
+    assert!(plus.render_options().shadow_blobs);
+}
