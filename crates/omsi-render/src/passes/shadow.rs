@@ -267,11 +267,30 @@ impl Renderer {
                 // the atlas: near cascade on the left half, close cascade on the right
                 let sz = self.options.shadow_size as f32;
                 pass.set_viewport(0.0, 0.0, sz, sz, 0.0, 1.0);
+                let near_timer = if redraw_near {
+                    section_timer(
+                        &self.device,
+                        timers.set.as_ref(),
+                        &mut timers.timed,
+                        "subpass: shadow near casters",
+                    )
+                } else {
+                    None
+                };
+                section_stamp(&mut pass, near_timer, false);
                 encode_batches(&mut pass, scene, &shadow_batches[0], |pipe| {
                     &self.shadows.shadow_pipelines[pipe as usize]
                 });
+                section_stamp(&mut pass, near_timer, true);
                 let csz = self.options.shadow_size.min(SHADOW_CLOSE_MAX) as f32;
                 pass.set_viewport(sz, 0.0, csz, csz, 0.0, 1.0);
+                let close_timer = section_timer(
+                    &self.device,
+                    timers.set.as_ref(),
+                    &mut timers.timed,
+                    "subpass: shadow close",
+                );
+                section_stamp(&mut pass, close_timer, false);
                 if keep_near {
                     // (the near half is last frame's: only the close part is cleared)
                     pass.set_pipeline(&self.shadows.shadow_clear_pipeline);
@@ -281,6 +300,7 @@ impl Renderer {
                 encode_batches(&mut pass, scene, &shadow_batches[2], |pipe| {
                     &self.shadows.shadow_pipelines[4 + pipe as usize]
                 });
+                section_stamp(&mut pass, close_timer, true);
             } else {
                 let sz = self.options.shadow_size as f32;
                 pass.set_viewport(0.0, 0.0, sz, sz, 0.0, 1.0);
