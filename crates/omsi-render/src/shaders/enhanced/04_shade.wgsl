@@ -680,11 +680,17 @@ fn shade_enhanced(in: FsIn, puddle_weight: ptr<function, vec2<f32>>, night_glow:
             // Enhanced+: the traced shadow where there is one for this surface
             // (whose cut-out leaves and fences the shadow map holds alone: see `render_inner`)
             let traced = surface_rt;
-            shadow = sun_shadow_soft(in.world, n, thin);
-            if (traced.w > 0.5 && traced.z >= 0.0) {
-                shadow = shadow * traced.z;
+            if (traced.w > 0.5 && traced.z == 0.0) {
+                // A fully blocked traced ray cannot gain light from a raster map.
+                // Keep cutout and untraced-surface fallbacks for every other case.
+                shadow = 0.0;
             } else {
-                far = camera.clouds.w > 1.5 && traced.w < 0.5;
+                shadow = sun_shadow_soft(in.world, n, thin);
+                if (traced.w > 0.5 && traced.z >= 0.0) {
+                    shadow = shadow * traced.z;
+                } else {
+                    far = camera.clouds.w > 1.5 && traced.w < 0.5;
+                }
             }
         }
         if (far) {

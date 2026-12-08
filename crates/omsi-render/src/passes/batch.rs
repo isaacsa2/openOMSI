@@ -826,8 +826,8 @@ impl Renderer {
             *c.entry("main pipeline switches by material").or_default() += pipes_m as f64;
             *c.entry("main material binds by material").or_default() += binds_m as f64;
             *c.entry("prepass batches").or_default() += prepass_batches.len() as f64;
-            *c.entry("shadow batches").or_default() +=
-                (shadow_batches[0].len() + shadow_batches[1].len() + shadow_batches[2].len()) as f64;
+            let solar_batches = shadow_batches[..3].iter().map(Vec::len).sum::<usize>();
+            *c.entry("shadow batches").or_default() += solar_batches as f64;
             *c.entry("shadow near batches").or_default() += shadow_batches[0].len() as f64;
             *c.entry("shadow far batches").or_default() += shadow_batches[1].len() as f64;
             *c.entry("shadow close batches").or_default() += shadow_batches[2].len() as f64;
@@ -889,13 +889,13 @@ impl Renderer {
                 cost.2 += b.count as u64 / 3 * b.instances.len() as u64;
             }
             let mut assets: Vec<_> = assets.into_iter().collect();
-            assets.sort_unstable_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
+            assets.sort_unstable_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(&b.0)));
             for ((pass, source), (batches, draws, tris)) in assets.iter().take(12) {
                 log::info!(
                     "draw audit: {batches} batches, {draws} draws, {tris} triangles: {source} ({pass})"
                 );
             }
-            assets.sort_unstable_by(|a, b| b.1.2.cmp(&a.1.2).then(a.0.cmp(b.0)));
+            assets.sort_unstable_by(|a, b| b.1.2.cmp(&a.1.2).then(a.0.cmp(&b.0)));
             for ((pass, source), (batches, draws, tris)) in assets.iter().take(12) {
                 log::info!(
                     "triangle audit: {tris} triangles in {draws} draws ({batches} batches): {source} ({pass})"

@@ -37,6 +37,7 @@ pub enum ProfKey {
     PlayerGlass,
     PlayerHover,
     Present,
+    PriorGpuWait,
     Record,
     Render,
     Scripted,
@@ -73,7 +74,7 @@ pub enum ProfKey {
 
 impl ProfKey {
     /// Every key, in the order of their names.
-    pub const ALL: [ProfKey; 61] = {
+    pub const ALL: [ProfKey; 62] = {
         use ProfKey::*;
         [
             Acquire,
@@ -105,6 +106,7 @@ impl ProfKey {
             PlayerGlass,
             PlayerHover,
             Present,
+            PriorGpuWait,
             Record,
             Render,
             Scripted,
@@ -173,6 +175,7 @@ impl ProfKey {
             PlayerGlass => "player.glass",
             PlayerHover => "player.hover",
             Present => "present",
+            PriorGpuWait => "prior_gpu_wait",
             Record => "record",
             Render => "render",
             Scripted => "scripted",

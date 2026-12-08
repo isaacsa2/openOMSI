@@ -532,6 +532,10 @@ impl<'w> SurfaceState<'w> {
         if self.config.present_mode == mode || renderer.device_lost().is_some() {
             return;
         }
+        log::info!(
+            "surface present mode changed: {:?} -> {mode:?}",
+            self.config.present_mode
+        );
         self.config.present_mode = mode;
         if let Some(own) = self.own.as_mut() {
             own.set_vsync(enabled);

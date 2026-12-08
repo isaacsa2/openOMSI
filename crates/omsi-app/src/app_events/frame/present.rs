@@ -298,7 +298,6 @@ impl App {
         // no frames on macOS. OMSI_RENDER_OCCLUDED=1 draws them into a texture
         // of the window's size anyway and waits for the GPU as a present would,
         // so frame times can be measured with the window out of sight.
-        let __t = Instant::now();
         // OMSI_HIDE_WINDOW=from,to: treat the window as hidden between these
         // seconds of the session (the frame is acquired and dropped unshown), to
         // check the hidden-window path without covering the window by hand
@@ -309,6 +308,15 @@ impl App {
         let hidden_now = hide_test
             .map(|(a, b)| (a..b).contains(&self.started.elapsed().as_secs_f32()))
             .unwrap_or(false);
+        if omsi_cfg::flags::OMSI_PROFILE_PRIOR_GPU_WAIT.is_set() {
+            let start = Instant::now();
+            let _ = omsi_render::wait_gpu(&r.device, None);
+            self.perf.profile.add(
+                crate::profile_keys::ProfKey::PriorGpuWait,
+                start.elapsed().as_secs_f64(),
+            );
+        }
+        let acquire_start = Instant::now();
         let acquired = match s.acquire() {
             omsi_render::Acquired::Success(_) | omsi_render::Acquired::Suboptimal(_)
                 if hidden_now =>
@@ -317,6 +325,7 @@ impl App {
             }
             other => other,
         };
+        let acquire_secs = acquire_start.elapsed().as_secs_f64();
         let (frame, stand_in) = match acquired {
             omsi_render::Acquired::Success(frame) | omsi_render::Acquired::Suboptimal(frame) => {
                 (Some(frame), None)
@@ -364,7 +373,7 @@ impl App {
         };
         self.perf.profile.add(
             crate::profile_keys::ProfKey::Acquire,
-            __t.elapsed().as_secs_f64(),
+            acquire_secs,
         );
         if frame.is_none() {
             self.gfx.hidden_frames += 1;

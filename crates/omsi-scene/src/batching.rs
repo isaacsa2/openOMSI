@@ -60,9 +60,11 @@ pub(super) fn batch_static_splines(
                 .is_some_and(|t| t.alpha >= 2)
         });
         // Normalize only opaque/cutout segments; the blend path keeps its exact authored draws.
-        if !blended && mesh.ranges.windows(2).any(|w| {
-            w[0].2 == w[1].2 && w[0].0.checked_add(w[0].1) == Some(w[1].0)
-        }) {
+        let adjacent = mesh
+            .ranges
+            .windows(2)
+            .any(|w| w[0].2 == w[1].2 && w[0].0.checked_add(w[0].1) == Some(w[1].0));
+        if !blended && adjacent {
             coalesce_spline_ranges(&mut Arc::make_mut(&mut mesh).ranges);
         }
         let short = !blended && centre.is_finite() && (hi - lo).length() <= 48.0;
