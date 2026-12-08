@@ -559,6 +559,7 @@ comparing the two.
 | `OMSI_NO_MSAA_PREPASS` | flag | No depth prepass with multisampling. |
 | `OMSI_NO_NAV_CULL` | flag | The navigator draws all of its ground and houses every frame, not only what its camera sees (A/B). |
 | `OMSI_NO_OPAQUE_DEPTH_SORT` | flag | Force original material batch ordering even when depth sorting is enabled. |
+| `OMSI_CABIN_OCCLUSION` | flag | A/B: conservative current-frame occlusion of ordinary opaque cabin meshes behind real opaque triangles; desktop non-RT only. |
 | `OMSI_TIGHT_VEHICLE_CULL` | flag | A/B: refine vehicle sphere frustum culling with transformed mesh bounds; keep ordered and surface geometry. |
 | `OMSI_OPAQUE_DEPTH_SORT` | flag | Opt into front-to-back opaque batch ordering for controlled GPU-overdraw benchmarks. |
 | `OMSI_NO_OWN_VEHICLE_LAMP_BLOCK` | flag | Other vehicles' lamps light the player's vehicle inside and the street beyond it through its body again (A/B). |

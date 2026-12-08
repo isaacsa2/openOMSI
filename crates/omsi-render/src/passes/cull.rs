@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod cabin;
+
 /// The view's frustum and the fog's reach, for the culling.
 #[derive(Clone, Copy)]
 struct Frustum {
@@ -370,6 +372,24 @@ impl Renderer {
                 drawn_before[i / 64] |= 1u64 << (i % 64);
             }
             *self.history.cull_drawn.borrow_mut() = drawn_before;
+        }
+        if omsi_cfg::flags::OMSI_CABIN_OCCLUSION.is_set()
+            && with_overlays
+            && !f.xr_view
+            && f.projection.is_none()
+            && !f.temporal_frame
+            && !f.rt_frame
+            && !f.puddles_wanted
+            && f.exclude_texture.is_none()
+        {
+            let removed = cabin::cull(scene, f, &fr, &mut visible);
+            if self.profiling {
+                *self
+                    .counts
+                    .borrow_mut()
+                    .entry("cabin occluded meshes")
+                    .or_default() += removed as f64;
+            }
         }
         self.debug_flicker(scene, f, &fr, &visible);
         clock.stage(self, "cull", "mirror.cull");
