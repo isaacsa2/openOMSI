@@ -118,9 +118,8 @@ fn set(app: &mut crate::App, form: &DestForm, clear: bool) -> String {
             Some(_) => omsi_ui::tr("Route number set").into_owned(),
         };
     }
-    if !clear && !route.is_empty() && crate::game_lists::numeric_ibis_line(route) {
-        crate::game_lists::set_route_by_hand(app, route);
-    }
+    // A complete selection is one transaction. Applying the numeric route separately
+    // can start the previous destination's animation before the new one is submitted.
     let Some(p) = app.player.as_mut() else { return String::new() };
     if clear {
         // (the route number off the matrix and the rollers as well)
@@ -133,7 +132,11 @@ fn set(app: &mut crate::App, form: &DestForm, clear: bool) -> String {
     let Some(hof) = p.vehicle.host.hof.clone() else {
         return omsi_ui::tr("This bus has no depot file (.hof) with destinations").into_owned();
     };
-    let line = crate::game_lists::destination_line(&p.vehicle);
+    let line = if !clear && crate::game_lists::numeric_ibis_line(route) {
+        route.to_string()
+    } else {
+        crate::game_lists::destination_line(&p.vehicle)
+    };
     let non_ibis = !clear && !route.is_empty() && !crate::game_lists::numeric_ibis_line(route);
     let display = (non_ibis && crate::game_lists::display_route_line(route)).then_some(route);
     let keep = !clear && crate::game_lists::route_keeps_blind(&form.route);

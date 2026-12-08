@@ -12,7 +12,7 @@ function day(iso) {
 }
 
 function Row({ r, on, blocked, onPick }) {
-  const off = r.current || !!r.broken || blocked;
+  const off = !!r.broken || blocked;
   return html`<button type="button" class=${'list-item version' + (on ? ' on' : '')} disabled=${off} aria-pressed=${on} onClick=${() => onPick(r.version)}>
     <span class="grow">
       <span class="title">openOMSI ${r.version}</span>
@@ -119,12 +119,12 @@ export function VersionsDialog({ onClose }) {
         : html`<${Empty} icon="history" title="No release to choose from" />`}
       ${chosen && html`<${Notice}>
         ${t('openOMSI {version} is downloaded from GitHub and takes the place of this version; the launcher then starts again. Your mods, settings and saves stay as they are.', { version: chosen.version })}
-        ${!chosen.latest && html`<div class="version-keep">${t('Update checks are turned off so that this version stays. To come back, choose the latest version in this list, or download it from GitHub if openOMSI {version} does not have this list yet.', { version: chosen.version })}</div>`}
+        ${!chosen.current && !chosen.latest && html`<div class="version-keep">${t('Update checks are turned off so that this version stays. To come back, choose the latest version in this list, or download it from GitHub if openOMSI {version} does not have this list yet.', { version: chosen.version })}</div>`}
       </${Notice}>`}
       ${error && html`<${Notice} kind="danger"><div class="selectable">${error}</div></${Notice}>`}
     </div>`;
     footer = html`<${Button} label="Cancel" onClick=${onClose} />
-      <${Button} kind="primary" icon="download" disabled=${!chosen || blocked} onClick=${install}>${chosen ? t('Install openOMSI {version}', { version: chosen.version }) : t('Install')}</${Button}>`;
+      <${Button} kind="primary" icon="download" disabled=${!chosen || blocked} onClick=${install}>${chosen?.current ? t('Repair') : chosen ? t('Install openOMSI {version}', { version: chosen.version }) : t('Install')}</${Button}>`;
   }
   return html`<${Dialog} title="Choose a version" onClose=${working ? null : onClose} footer=${footer}>${body}</${Dialog}>`;
 }

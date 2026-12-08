@@ -11,6 +11,7 @@ struct Job {
     updater: Updater,
     version: String,
     keep: bool,
+    repair: bool,
     ready: bool,
     started: std::time::Instant,
 }
@@ -115,11 +116,13 @@ fn watch() {
         match j.updater.status() {
             Status::Restarting(_) => {
                 SWAPPED.store(true, Ordering::Relaxed);
-                if let Err(e) = remember(&j.version, j.keep) {
-                    core::log_to_file(&format!(
-                        "launcher: the update checks could not be set for {}: {e}",
-                        j.version
-                    ));
+                if !j.repair {
+                    if let Err(e) = remember(&j.version, j.keep) {
+                        core::log_to_file(&format!(
+                            "launcher: the update checks could not be set for {}: {e}",
+                            j.version
+                        ));
+                    }
                 }
                 j.ready = true;
                 return;
@@ -208,9 +211,9 @@ pub fn install(version: String) -> Answer {
             listed.first().is_some_and(|l| l.release.version == version),
         )
     };
-    if version == updater::current_version() {
-        return Err("This version is installed already.".into());
-    }
+    // Repair reinstalls the exact published version via the verified updater.
+    // Keep the existing automatic update policy.
+    let repair = version == updater::current_version();
     if recovery::is_bad(&version) {
         return Err("Did not start on this computer".into());
     }
@@ -227,6 +230,7 @@ pub fn install(version: String) -> Answer {
         updater,
         version,
         keep: !latest,
+        repair,
         ready: false,
         started: std::time::Instant::now(),
     });
