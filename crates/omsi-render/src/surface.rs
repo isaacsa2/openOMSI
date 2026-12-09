@@ -648,11 +648,20 @@ mod present_mode_tests {
     #[test]
     fn configured_mode_matches_pinned_wgpu_fallback_order() {
         let modes = [Fifo, Mailbox, Immediate, FifoRelaxed];
-        assert_eq!(configured_present_mode(AutoNoVsync, &modes), Some(Immediate));
-        assert_eq!(configured_present_mode(AutoVsync, &modes), Some(FifoRelaxed));
+        assert_eq!(
+            configured_present_mode(AutoNoVsync, &modes),
+            Some(Immediate)
+        );
+        assert_eq!(
+            configured_present_mode(AutoVsync, &modes),
+            Some(FifoRelaxed)
+        );
         assert_eq!(configured_present_mode(Mailbox, &modes), Some(Mailbox));
         let limited = [Fifo, Mailbox];
-        assert_eq!(configured_present_mode(AutoNoVsync, &limited), Some(Mailbox));
+        assert_eq!(
+            configured_present_mode(AutoNoVsync, &limited),
+            Some(Mailbox)
+        );
         assert_eq!(configured_present_mode(AutoVsync, &limited), Some(Fifo));
         assert_eq!(configured_present_mode(Immediate, &limited), None);
     }

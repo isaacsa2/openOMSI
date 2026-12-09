@@ -184,6 +184,7 @@ flags! {
     OMSI_BUDGET_FROM: Text, Test, Use, "-", "Offscreen with OMSI_TEXTURE_MEMORY: x,y[,MB] - the texture budget is met as seen from that point.";
     OMSI_BUILD: Text, Build, Build, "-", "Compile-time (env!): the commit the binary was built from, set by build.rs. Not read at runtime.";
     OMSI_CABIN_LOG: Bool, Test, Use, "off", "Offscreen --drive: print the cabin air and the film on the windscreen, sides and rear every 20 s.";
+    OMSI_CABIN_OCCLUSION: Bool, Test, Use, "off", "A/B: conservative current-frame occlusion of ordinary opaque cabin meshes behind real opaque triangles; desktop non-RT only.";
     OMSI_CAM_SWEEP: Text, Test, Use, "-", "yaw[,jump]: the offscreen warm frames come from a camera turning yaw degrees a frame and ending in the picture's pose; with a jump (m), from a place that far to the side (a cut). For checking what reads the last frame.";
     OMSI_CAM_VEHICLE: Text, Test, Use, "-", "Offscreen: x,y,z,yaw,pitch[,fov] - a camera in the bus's own frame.";
     OMSI_CHARACTER_MODELS: Text, Tuning, Use, "settings", "Override the character models for a game session: original (OMSI's people) or improved (the Microsoft Rocketbox avatars, drawn on this computer only).";
@@ -440,7 +441,6 @@ flags! {
     OMSI_NO_RENDER_POOL: Bool, Switch, Use, "off", "No encoding thread pool for rendering.";
     OMSI_NO_RT: Bool, Switch, Use, "off", "No ray queries (Enhanced+ draws as Enhanced).";
     OMSI_NO_RT_FRAME: Bool, Switch, Frame, "off", "Ray queries kept but nothing traced.";
-    OMSI_RT_SUN_ONLY: Bool, Test, Use, "off", "A/B: traced sun shadows only on valid solid RT receivers; preserve fallback passes but cutout shadows on solids may be lost.";
     OMSI_NO_RT_GRADE: Bool, Switch, Frame, "off", "Enhanced+ without its colour grade.";
     OMSI_NO_SHADOWS: Bool, Switch, Use, "off", "No shadows.";
     OMSI_NO_SMOKE: Bool, Switch, Frame, "off", "No smoke.";
@@ -460,8 +460,6 @@ flags! {
     OMSI_ONLY_MESH: Text, Test, Use, "-", "a|b: draw only the meshes whose file names contain one of the parts.";
     OMSI_ONLY_OBJECT: Text, Test, Use, "-", "Load only the objects whose file name contains this text.";
     OMSI_ONLY_SURFACES: Bool, Test, Frame, "off", "Draw only the surfaces.";
-    OMSI_CABIN_OCCLUSION: Bool, Test, Use, "off", "A/B: conservative current-frame occlusion of ordinary opaque cabin meshes behind real opaque triangles; desktop non-RT only.";
-    OMSI_TIGHT_VEHICLE_CULL: Bool, Switch, Frame, "off", "A/B: refine vehicle sphere frustum culling with transformed mesh bounds; keep ordered and surface geometry.";
     OMSI_OPAQUE_DEPTH_SORT: Bool, Switch, Frame, "off", "Opt into front-to-back opaque batch ordering for controlled GPU-overdraw benchmarks.";
     OMSI_OPENXR: Bool, Tuning, Use, "off", "Start in OpenXR (VR) mode.";
     OMSI_OPENXR_MIRROR_RATE: Num, Tuning, Use, "settings", "VR: mirror redraw rate (negative: every mirror each frame).";
@@ -485,9 +483,9 @@ flags! {
     OMSI_PROBE: Text, Test, Use, "-", "x0,y0,x1,y1[,n]: print terrain and road surface heights along a line.";
     OMSI_PROBE_GRID: Text, Test, Use, "-", "x,y,half,step: the wheels' ground on a grid around a point.";
     OMSI_PROFILE: Bool, Debug, Use, "off", "Time per stage of the frame, logged; the session summary comes after --exit-after or when the game is closed.";
-    OMSI_PROFILE_PRIOR_GPU_WAIT: Bool, Debug, Use, "off", "A/B: drain previous GPU work before acquiring a window image; changes frame overlap, not a normal benchmark.";
     OMSI_PROFILE_GPU: Bool, Debug, Use, "off", "Profile: wait for the GPU so its time shows as a stage of its own.";
     OMSI_PROFILE_JSON: Text, Debug, Use, "-", "With OMSI_PROFILE: the session summary written after --exit-after or when the game is closed (after the 15 s warm-up) as JSON into this file, see scripts/compare-performance.py.";
+    OMSI_PROFILE_PRIOR_GPU_WAIT: Bool, Debug, Use, "off", "A/B: drain previous GPU work before acquiring a window image; changes frame overlap, not a normal benchmark.";
     OMSI_PUDDLE_F0: Num, Tuning, Use, "0.08", "Puddle reflectance at normal incidence (0.02 to 0.2).";
     OMSI_PUDDLE_THICKNESS: Num, Tuning, Use, "0.12", "Puddle water film thickness.";
     OMSI_REALISTIC_ROAD: Bool, Switch, Use, "off", "The setting \"Realistic road physics\" on for this run (A/B against the OMSI 2 model: slip-angle tyres, surfaces, road roughness, wind).";
@@ -508,6 +506,7 @@ flags! {
     OMSI_ROAD_SNOW_LOG: Bool, Test, Use, "off", "With the roads' snow: log its cover, the snow fallen, the weather and what it costs a frame (mean, worst, rut texels drawn) every ten seconds.";
     OMSI_ROOT: Text, Setup, Use, "found", "The OMSI 2 installation folder (also the content root for tests that need real content).";
     OMSI_RT_REFL_FULL: Bool, Switch, Use, "off", "Trace reflections at full size (half size by default).";
+    OMSI_RT_SUN_ONLY: Bool, Test, Use, "off", "A/B: traced sun shadows only on valid solid RT receivers; preserve fallback passes but cutout shadows on solids may be lost.";
     OMSI_RUNNER_CHANCE: Num, Tuning, Use, "0.05", "Chance a late passenger runs for a bus standing at a stop (0: never, 1: every bus).";
     OMSI_SAFE_GPU: Num, Setup, Use, "0", "Restarts after a lost graphics device: lighter on the card each time. Set at runtime on Android and by the restart.";
     OMSI_SAFE_MODE: Bool, Setup, Use, "off", "Safe mode, set by the start guard after failed starts: the basic render pipelines and no plugins.";
@@ -539,6 +538,7 @@ flags! {
     OMSI_TEST_WINE_DIR: Text, Test, Test, "-", "Plugin demo test: folder holding omsi-plugin-host.exe for Wine.";
     OMSI_TEXTURE_MEMORY: Num, Tuning, Use, "settings", "Texture budget in MB.";
     OMSI_TEXTURE_RAIN: Bool, Switch, Use, "off", "OMSI 2's own texture rain on the glass instead of the drops.";
+    OMSI_TIGHT_VEHICLE_CULL: Bool, Switch, Frame, "off", "A/B: refine vehicle sphere frustum culling with transformed mesh bounds; keep ordered and surface geometry.";
     OMSI_TOBII_DLL: Text, Setup, Use, "-", "The Tobii Stream Engine DLL to load instead of the Tobii Experience's.";
     OMSI_TOBII_RAW: Text, Test, Test, "-", "Tests: a file for the Tobii tracker's raw poses (record_the_tracker_here).";
     OMSI_TOBII_SECS: Num, Test, Test, "8", "Tests: how long the Tobii tracker is recorded.";

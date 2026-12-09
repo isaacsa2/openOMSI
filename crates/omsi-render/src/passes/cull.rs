@@ -109,6 +109,28 @@ fn vehicle_box_outside(centre: Vec3, axes: [Vec3; 3], near: f32, tan_x: f32, tan
         || outside(Vec3::new(0.0, -1.0, tan_y), 0.0)
 }
 
+/// A vehicle mesh the optional box test may refine: authored ordered/surface paths
+/// are left to the sphere.
+fn tight_cull_candidate(inst: &Instance, m: &GpuMesh) -> bool {
+    inst.vehicle_part()
+        && !inst.ordered
+        && !inst.surface_bias
+        && !inst.presurface
+        && !inst.decal
+        && m.bounds_half_extents.is_finite()
+        && m.bounds_half_extents.max_element() > 0.0
+}
+
+/// The mesh box's half-extent axes in view space (see `vehicle_box_outside`).
+fn box_axes(inst: &Instance, m: &GpuMesh, view: &Mat4) -> [Vec3; 3] {
+    let half = m.bounds_half_extents;
+    [
+        view.transform_vector3(inst.transform.x_axis.truncate() * half.x),
+        view.transform_vector3(inst.transform.y_axis.truncate() * half.y),
+        view.transform_vector3(inst.transform.z_axis.truncate() * half.z),
+    ]
+}
+
 impl Renderer {
     /// The instances the camera sees: (instance, distance along the view direction, the
     /// camera is inside its bounds).
@@ -206,27 +228,14 @@ impl Renderer {
             // are completely outside it. Only refine a sphere intersecting a
             // plane, and keep authored ordered/surface paths untouched.
             if tight_vehicle_cull
-                && inst.vehicle_part()
-                && !inst.ordered
-                && !inst.surface_bias
-                && !inst.presurface
-                && !inst.decal
-                && m.bounds_half_extents.is_finite()
-                && m.bounds_half_extents.max_element() > 0.0
+                && tight_cull_candidate(inst, m)
                 && (inside
                     || z - r < camera.near
                     || v.x.abs() + r / cos_x > z * tan_x
                     || v.y.abs() + r / cos_y > z * tan_y)
+                && vehicle_box_outside(v, box_axes(inst, m, &view), camera.near, tan_x, tan_y)
             {
-                let half = m.bounds_half_extents;
-                let axes = [
-                    view.transform_vector3(inst.transform.x_axis.truncate() * half.x),
-                    view.transform_vector3(inst.transform.y_axis.truncate() * half.y),
-                    view.transform_vector3(inst.transform.z_axis.truncate() * half.z),
-                ];
-                if vehicle_box_outside(v, axes, camera.near, tan_x, tan_y) {
-                    return None;
-                }
+                return None;
             }
             // The screen size: the diameter over the distance to the camera (not the
             // depth along the view: that is largest in the middle of the picture, so

@@ -84,7 +84,8 @@ pub(super) fn cull(
         .collect();
     let view_point = |inst: &Instance, p: Vec3| {
         let relative = (inst.origin - scene.render_origin).as_vec3();
-        fr.view.transform_point3(inst.transform.transform_point3(p) + relative)
+        fr.view
+            .transform_point3(inst.transform.transform_point3(p) + relative)
     };
     let mut occluders: Vec<Occluder> = Vec::new();
     for &i in &candidates {
@@ -140,8 +141,7 @@ pub(super) fn cull(
         }
         let nearest = corners.iter().map(|p| -p.z).fold(f32::INFINITY, f32::min);
         if occluders.iter().any(|o| {
-            nearest > o.far + DEPTH_MARGIN
-                && points.iter().flatten().all(|&p| covers(o, p))
+            nearest > o.far + DEPTH_MARGIN && points.iter().flatten().all(|&p| covers(o, p))
         }) {
             hidden.insert(i);
         }

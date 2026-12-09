@@ -382,7 +382,10 @@ fn scene_shader_forms_with_scene(
     ]
     .join("\n");
     let src = if omsi_cfg::flags::OMSI_RT_SUN_ONLY.is_set() {
-        src.replace("const RT_SUN_ONLY: bool = false;", "const RT_SUN_ONLY: bool = true;")
+        src.replace(
+            "const RT_SUN_ONLY: bool = false;",
+            "const RT_SUN_ONLY: bool = true;",
+        )
     } else {
         src
     };
