@@ -371,10 +371,9 @@ impl App {
             }
             _ => (None, None),
         };
-        self.perf.profile.add(
-            crate::profile_keys::ProfKey::Acquire,
-            acquire_secs,
-        );
+        self.perf
+            .profile
+            .add(crate::profile_keys::ProfKey::Acquire, acquire_secs);
         if frame.is_none() {
             self.gfx.hidden_frames += 1;
         }
