@@ -9,6 +9,7 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        Velopack.VelopackApp.Build().Run();
         try
         {
             Log.Logger = new LoggerConfiguration()

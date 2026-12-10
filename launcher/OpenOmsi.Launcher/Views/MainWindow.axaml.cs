@@ -6,7 +6,20 @@ namespace OpenOmsi.Launcher.Views;
 
 public partial class MainWindow : Window
 {
+    private WindowState beforeFullscreen = WindowState.Normal;
     public MainWindow() => InitializeComponent();
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.F11)
+        {
+            if (WindowState == WindowState.FullScreen) WindowState = beforeFullscreen;
+            else { beforeFullscreen = WindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal; WindowState = WindowState.FullScreen; }
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
 
     private void OnTitlePointerPressed(object? sender, PointerPressedEventArgs e)
     {

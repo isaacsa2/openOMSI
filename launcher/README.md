@@ -1,9 +1,7 @@
-# OpenOmsi Launcher — native preview 0.1.0
-
-Independent Avalonia 11 / .NET 8 desktop project. No WebView, browser or production release.
-
-Stage 1A: window shell, background, overlay, official SVG, custom window controls, DI, MVVM and logging. The preview background is a reduced-resolution copy of the supplied artwork, intended to be replaced by the original PNG. SVG includes text and may require its original logo typeface for precise rendering. Outfit, menu, panels, navigation, Steam detection, launching OMSI, news/cache, mod diagnostics and Velopack remain pending.
-
-From this directory: `dotnet test OpenOmsi.Launcher.sln` and `dotnet run --project OpenOmsi.Launcher`.
-
-CI builds on Windows and Linux, tests, publishes a self-contained Windows x64 folder as a temporary artifact. No publishing to GitHub Releases.
+# OpenOmsi Launcher — preview 0.2
+Native Avalonia/.NET 8. No Steam account or license gate: detection via Steam is a convenience, manual folder only needs Omsi.exe. Does not modify the game's protections.
+F11 toggles fullscreen. Settings in AppData/OpenOmsi/settings.json.
+News JSON: {"version":"0.2","title":"Title","summary":"Summary"}. HTTPS only, cached offline. Preview fixture is separate. Diagnostics are explicitly simulated.
+Artwork: place bg.png and update-preview.png in Assets/Backgrounds next to the executable, or include them under OpenOmsi.Launcher/Assets/Backgrounds before build. Until uploaded, embedded legacy background is fallback and news image may be empty. 
+Velopack checks configured HTTPS feed for installed builds; portable preview deliberately does not download/apply updates or publish releases.
+Build/test: dotnet test OpenOmsi.Launcher.sln. CI publishes preview artifact only.
