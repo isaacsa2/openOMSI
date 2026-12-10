@@ -32,7 +32,7 @@ enum DiagStage {
     Fragment,
 }
 
-const DIAG_MAIN_STAGE: DiagStage = DiagStage::Fragment;
+const DIAG_MAIN_STAGE: DiagStage = DiagStage::Vertex;
 
 /// The ground albedo picture's format (see `fs_ground`): sRGB, so that the layers blend as light.
 pub(crate) const GROUND_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
