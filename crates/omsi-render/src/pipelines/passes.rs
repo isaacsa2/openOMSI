@@ -42,8 +42,15 @@ pub(crate) struct Passes {
 /// Decide before making shader modules and cloud/probe resources, not only before the
 /// draw pipelines: WGSL validation still processes unused entry points, and the probe's
 /// unused pipelines would invoke the native shader compiler.
-pub(crate) fn leave_out_enhanced(options: &RenderOptions, _adapter_name: &str) -> bool {
-    options.preview_only || sixteen_texture_units() || options.no_enhanced
+pub(crate) fn leave_out_enhanced(options: &RenderOptions, adapter_name: &str) -> bool {
+    // Diagnostic A/B only: main's policy, which keeps the enhanced resources on desktop
+    // Vulkan and DX12 in Vanilla/Vanilla+ and leaves them out only on Android and GL.
+    options.preview_only
+        || sixteen_texture_units()
+        || (options.no_enhanced
+            && (cfg!(target_os = "android")
+                || adapter_name.to_ascii_lowercase().contains("opengl")
+                || gl_backend()))
 }
 
 pub(crate) fn reflections_wanted(options: &RenderOptions) -> bool {
