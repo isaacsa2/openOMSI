@@ -1,0 +1,33 @@
+name: Native launcher preview
+on:
+  push:
+    branches: ['preview/native-launcher']
+    paths: ['launcher/**', '.github/workflows/native-launcher-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/preview/native-launcher'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet restore launcher/OpenOmsi.Launcher.sln
+      - run: dotnet build launcher/OpenOmsi.Launcher.sln -c Release --no-restore
+      - run: dotnet test launcher/OpenOmsi.Launcher.sln -c Release --no-build
+      - if: runner.os == 'Windows'
+        run: dotnet publish launcher/OpenOmsi.Launcher/OpenOmsi.Launcher.csproj -c Release -r win-x64 --self-contained true -o preview-build
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenOmsi-Launcher-preview-win-x64
+          path: preview-build/
+          retention-days: 7
+          if-no-files-found: error

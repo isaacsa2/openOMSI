@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="BrandOrange">#FF8B27</SolidColorBrush>
+  <SolidColorBrush x:Key="OnOrange">#1B1006</SolidColorBrush>
+  <SolidColorBrush x:Key="BaseBrush">#0B0D1A</SolidColorBrush>
+  <SolidColorBrush x:Key="PanelBrush">#B8121622</SolidColorBrush>
+  <SolidColorBrush x:Key="PanelHeaderBrush">#8C080A14</SolidColorBrush>
+  <SolidColorBrush x:Key="SecondaryBrush">#BFFFFFFF</SolidColorBrush>
+  <SolidColorBrush x:Key="HoverBrush">#2EFF8B27</SolidColorBrush>
+</ResourceDictionary>

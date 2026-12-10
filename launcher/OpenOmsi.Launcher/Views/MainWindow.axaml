@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OpenOmsi.Launcher.ViewModels"
+        xmlns:svg="using:Avalonia.Svg.Skia"
+        x:Class="OpenOmsi.Launcher.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}" Width="1440" Height="810" MinWidth="1100" MinHeight="620"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource BaseBrush}"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="36">
+  <Grid ClipToBounds="True">
+    <Image Source="/Assets/Backgrounds/bg.jpg" Stretch="UniformToFill" IsHitTestVisible="False">
+      <Image.Effect><BlurEffect Radius="18"/></Image.Effect>
+      <Image.RenderTransform><ScaleTransform ScaleX="1.12" ScaleY="1.12"/></Image.RenderTransform>
+    </Image>
+    <Border IsHitTestVisible="False">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#59080A14"/>
+          <GradientStop Offset="1" Color="#8C080A14"/>
+        </LinearGradientBrush>
+      </Border.Background>
+    </Border>
+    <Viewbox Stretch="Uniform" StretchDirection="Both" IsHitTestVisible="False">
+      <Canvas Width="1440" Height="810">
+        <svg:Svg Path="/Assets/Logo/openomsi_logo_full-colour.svg"
+                 Canvas.Left="460" Canvas.Top="148" Width="520" Height="156" Stretch="Uniform"/>
+      </Canvas>
+    </Viewbox>
+    <Grid VerticalAlignment="Top" Height="36" ColumnDefinitions="*,Auto">
+      <Border Background="Transparent" PointerPressed="OnTitlePointerPressed"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <Button Classes="chrome" AutomationProperties.Name="Minimizar" Click="OnMinimize">
+          <TextBlock Text="−" FontSize="19"/>
+        </Button>
+        <Button Classes="chrome" AutomationProperties.Name="Maximizar ou restaurar" Click="OnMaximize">
+          <TextBlock Text="□" FontSize="17"/>
+        </Button>
+        <Button Classes="chrome" AutomationProperties.Name="Fechar" Click="OnClose">
+          <TextBlock Text="×" FontSize="22"/>
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>
