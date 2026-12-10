@@ -87,11 +87,8 @@ fn shadow_tent_near(uv: vec2<f32>, size: f32, origin: vec2<f32>, z: f32, slope: 
         let a = (origin + t0 + vec2<f32>(1.0)) / dims;
         let zr = z + dot(slope, (t0 + vec2<f32>(0.5) - pl.xy) / size) - bias;
         let w = shadow_tent_weights(t0, pl.xy, r);
-        let weight = w.x + w.y + w.z + w.w;
-        if (weight > 0.0) {
-            sum = sum + dot(textureGatherCompare(t_shadow, s_shadow, a, zr), w);
-            wsum = wsum + weight;
-        }
+        sum = sum + dot(textureGatherCompare(t_shadow, s_shadow, a, zr), w);
+        wsum = wsum + w.x + w.y + w.z + w.w;
     }
     return sum / max(wsum, 1e-6);
 }
@@ -108,11 +105,8 @@ fn shadow_tent_far(uv: vec2<f32>, size: f32, z: f32, slope: vec2<f32>, widen: f3
         let a = (t0 + vec2<f32>(1.0)) / dims;
         let zr = z + dot(slope, (t0 + vec2<f32>(0.5) - pl.xy) / size) - bias;
         let w = shadow_tent_weights(t0, pl.xy, r);
-        let weight = w.x + w.y + w.z + w.w;
-        if (weight > 0.0) {
-            sum = sum + dot(textureGatherCompare(t_shadow_far, s_shadow, a, zr), w);
-            wsum = wsum + weight;
-        }
+        sum = sum + dot(textureGatherCompare(t_shadow_far, s_shadow, a, zr), w);
+        wsum = wsum + w.x + w.y + w.z + w.w;
     }
     return sum / max(wsum, 1e-6);
 }
