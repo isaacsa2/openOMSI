@@ -261,7 +261,8 @@ impl SceneBase {
         film: bool,
     ) -> wgpu::RenderPipeline {
         let use_alpha_to_coverage = alpha_to_coverage && samples > 1;
-        let opaque = blend.is_none()
+        // Diagnostic A/B only: OPAQUE_SCENE is never specialized, as on main.
+        let _opaque = blend.is_none()
             && !alpha_to_coverage
             && fs != "fs_surface_depth"
             && !crate::gl_backend();
@@ -279,7 +280,6 @@ impl SceneBase {
         .chain((!pbr).then_some(("RICH", 0.0)))
         .chain((!dirt).then_some(("DIRT", 0.0)))
         .chain(film.then_some(("FILM", 1.0)))
-        .chain(opaque.then_some(("OPAQUE_SCENE", 1.0)))
         .chain(self.trees.iter().copied())
         .collect();
         if crate::gl_backend() {
