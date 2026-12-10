@@ -27,15 +27,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
         this.preview=preview; this.desktop=desktop; this.updates=updates; this.log=log; this.diagnostics=diagnostics;
         Release = preview.Get();
         Issues = diagnostics.GetIssues(null);
-        BackgroundImage = artwork.Load("bg.png", "bg.jpg");
-        NewsImage = artwork.Load("update-preview.png", "update-preview.jpg");
+        BackgroundImage = artwork.Load("bg.png", "bg.webp", "bg-highres.jpg");
+        NewsImage = artwork.Load("update-preview.png", "update-preview.webp", "update-preview.jpg");
         nav.Changed += (_, _) => {
-            OnPropertyChanged(nameof(IsHome)); OnPropertyChanged(nameof(IsPage)); OnPropertyChanged(nameof(PageTitle));
+            OnPropertyChanged(nameof(IsHome)); OnPropertyChanged(nameof(HasHomeStatus)); OnPropertyChanged(nameof(IsPage)); OnPropertyChanged(nameof(PageTitle));
             OnPropertyChanged(nameof(IsSettings)); OnPropertyChanged(nameof(IsMods)); OnPropertyChanged(nameof(IsPlay));
             OnPropertyChanged(nameof(IsCommunity)); OnPropertyChanged(nameof(IsPlaceholder));
         };
     }
-    public string Title => "OpenOmsi Launcher · Preview";
+    public string Title => "OpenOmsi Launcher";
     public bool IsHome => nav.Current == LauncherPage.Home;
     public bool IsPage => !IsHome;
     public bool IsSettings => nav.Current == LauncherPage.Settings;
@@ -61,7 +61,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty] private string newsUrl = "";
     [ObservableProperty] private string updateUrl = "";
     [ObservableProperty] private string discordUrl = "";
-    [ObservableProperty] private string status = "Preview · F11 para tela cheia";
+    [ObservableProperty] private string status = "";
+    public bool HasHomeStatus => IsHome && !string.IsNullOrWhiteSpace(Status);
+    partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(HasHomeStatus));
     [ObservableProperty] private bool initialized;
     public async Task InitializeAsync()
     {

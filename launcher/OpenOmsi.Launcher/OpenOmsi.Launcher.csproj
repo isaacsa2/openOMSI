@@ -5,7 +5,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.2.0-preview.1</Version>
+    <Version>0.2.1-preview.1</Version>
+    <Product>OpenOmsi Launcher</Product>
+    <AssemblyTitle>OpenOmsi Launcher</AssemblyTitle>
+    <ApplicationIcon>Assets/Icons/app-icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" />
@@ -16,6 +19,7 @@
     <PackageReference Include="Serilog" Version="4.2.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
     <AvaloniaResource Include="Assets/**" />
+    <None Update="Assets/Backgrounds/*.png;Assets/Backgrounds/*.webp;Assets/Backgrounds/*.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
       <PackageReference Include="Velopack" Version="0.0.1298" />
   </ItemGroup>
 </Project>

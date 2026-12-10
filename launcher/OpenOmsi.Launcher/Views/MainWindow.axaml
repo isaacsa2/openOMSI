@@ -1,102 +1,102 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:vm="using:OpenOmsi.Launcher.ViewModels" xmlns:models="using:OpenOmsi.Launcher.Models" xmlns:svg="using:Avalonia.Svg.Skia"
  x:Class="OpenOmsi.Launcher.Views.MainWindow" x:DataType="vm:MainWindowViewModel"
- Title="{Binding Title}" Width="1440" Height="810" MinWidth="1100" MinHeight="620"
+ Title="{Binding Title}" Icon="/Assets/Icons/app-icon.ico" Width="1440" Height="810" MinWidth="1100" MinHeight="620"
  WindowStartupLocation="CenterScreen" Background="{StaticResource BaseBrush}" Foreground="White"
  FontFamily="avares://OpenOmsi.Launcher/Assets/Fonts#Outfit"
  ExtendClientAreaToDecorationsHint="True" ExtendClientAreaChromeHints="NoChrome" ExtendClientAreaTitleBarHeightHint="36">
  <Grid ClipToBounds="True">
   <Image Source="{Binding BackgroundImage}" Stretch="UniformToFill" IsHitTestVisible="False">
-   <Image.Effect><BlurEffect Radius="18"/></Image.Effect>
-   <Image.RenderTransform><ScaleTransform ScaleX="1.12" ScaleY="1.12"/></Image.RenderTransform>
+   <Image.Effect><BlurEffect Radius="7"/></Image.Effect>
+   <Image.RenderTransform><ScaleTransform ScaleX="1.045" ScaleY="1.045"/></Image.RenderTransform>
   </Image>
   <Border IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Offset="0" Color="#59080A14"/><GradientStop Offset="1" Color="#8C080A14"/></LinearGradientBrush></Border.Background></Border>
   <Viewbox Stretch="Uniform" StretchDirection="Both" IsVisible="{Binding IsHome}">
    <Canvas Width="1440" Height="810">
-    <svg:Svg Path="/Assets/Logo/openomsi_logo_full-colour.svg" Canvas.Left="460" Canvas.Top="148" Width="520" Height="156" Stretch="Uniform"/>
-    <StackPanel Canvas.Left="558" Canvas.Top="343" Spacing="9">
+    <svg:Svg Path="/Assets/Logo/openomsi_logo_full-colour.svg" Canvas.Left="492" Canvas.Top="141" Width="456" Height="137" Stretch="Uniform"/>
+    <StackPanel Canvas.Left="574" Canvas.Top="321" Spacing="8">
 <Button Classes="menu" AutomationProperties.Name="JOGAR" Command="{Binding PlayCommand}" >
-  <Grid ColumnDefinitions="22,18,*,Auto">
-    <Path Data="M4,12 L20,12 M13,5 L20,12 13,19" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" Stretch="Uniform"/>
-    <TextBlock Grid.Column="2" Text="JOGAR" FontSize="20" LetterSpacing=".6" VerticalAlignment="Center"/>
+  <Grid ColumnDefinitions="20,16,*,Auto">
+    <Path Data="M4,12 L20,12 M13,5 L20,12 13,19" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+    <TextBlock Grid.Column="2" Text="JOGAR" FontSize="18" LetterSpacing=".6" VerticalAlignment="Center"/>
     
   </Grid>
 </Button>
 <Button Classes="menu" AutomationProperties.Name="MAPAS" Command="{Binding NavigateCommand}" CommandParameter="Maps">
-  <Grid ColumnDefinitions="22,18,*,Auto">
-    <Path Data="M12,22 C9,18 4,13 4,9 A8,8 0 0 1 20,9 C20,13 15,18 12,22 Z M12,6 A3,3 0 1 0 12,12 A3,3 0 1 0 12,6" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" Stretch="Uniform"/>
-    <TextBlock Grid.Column="2" Text="MAPAS" FontSize="20" LetterSpacing=".6" VerticalAlignment="Center"/>
+  <Grid ColumnDefinitions="20,16,*,Auto">
+    <Path Data="M12,22 C9,18 4,13 4,9 A8,8 0 0 1 20,9 C20,13 15,18 12,22 Z M12,6 A3,3 0 1 0 12,12 A3,3 0 1 0 12,6" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+    <TextBlock Grid.Column="2" Text="MAPAS" FontSize="18" LetterSpacing=".6" VerticalAlignment="Center"/>
     
   </Grid>
 </Button>
 <Button Classes="menu" AutomationProperties.Name="ÔNIBUS" Command="{Binding NavigateCommand}" CommandParameter="Buses">
-  <Grid ColumnDefinitions="22,18,*,Auto">
-    <Path Data="M5,4 Q5,2 8,2 L16,2 Q19,2 19,5 L19,18 5,18 Z M5,11 L19,11 M8,18 L8,22 M16,18 L16,22 M8,15 L9,15 M15,15 L16,15" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" Stretch="Uniform"/>
-    <TextBlock Grid.Column="2" Text="ÔNIBUS" FontSize="20" LetterSpacing=".6" VerticalAlignment="Center"/>
+  <Grid ColumnDefinitions="20,16,*,Auto">
+    <Path Data="M5,4 Q5,2 8,2 L16,2 Q19,2 19,5 L19,18 5,18 Z M5,11 L19,11 M8,18 L8,22 M16,18 L16,22 M8,15 L9,15 M15,15 L16,15" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+    <TextBlock Grid.Column="2" Text="ÔNIBUS" FontSize="18" LetterSpacing=".6" VerticalAlignment="Center"/>
     
   </Grid>
 </Button>
 <Button Classes="menu" AutomationProperties.Name="MODS" Command="{Binding NavigateCommand}" CommandParameter="Mods">
-  <Grid ColumnDefinitions="22,18,*,Auto">
-    <Path Data="M12,2 L12,15 M6,9 L12,15 18,9 M4,20 L20,20" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" Stretch="Uniform"/>
-    <TextBlock Grid.Column="2" Text="MODS" FontSize="20" LetterSpacing=".6" VerticalAlignment="Center"/>
+  <Grid ColumnDefinitions="20,16,*,Auto">
+    <Path Data="M12,2 L12,15 M6,9 L12,15 18,9 M4,20 L20,20" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+    <TextBlock Grid.Column="2" Text="MODS" FontSize="18" LetterSpacing=".6" VerticalAlignment="Center"/>
     <Border Grid.Column="3" Background="{StaticResource BrandOrange}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center"><TextBlock Text="NOVO" Foreground="{StaticResource OnOrange}" FontSize="11" FontWeight="Bold"/></Border>
   </Grid>
 </Button>
 <Button Classes="menu" AutomationProperties.Name="COMUNIDADE" Command="{Binding NavigateCommand}" CommandParameter="Community">
-  <Grid ColumnDefinitions="22,18,*,Auto">
-    <Path Data="M10,3 A4,4 0 1 0 10,11 A4,4 0 1 0 10,3 M2,21 L2,18 Q2,13 10,13 Q18,13 18,18 L18,21 M17,4 Q23,4 21,11 M19,14 Q23,15 23,21" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" Stretch="Uniform"/>
-    <TextBlock Grid.Column="2" Text="COMUNIDADE" FontSize="20" LetterSpacing=".6" VerticalAlignment="Center"/>
+  <Grid ColumnDefinitions="20,16,*,Auto">
+    <Path Data="M10,3 A4,4 0 1 0 10,11 A4,4 0 1 0 10,3 M2,21 L2,18 Q2,13 10,13 Q18,13 18,18 L18,21 M17,4 Q23,4 21,11 M19,14 Q23,15 23,21" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+    <TextBlock Grid.Column="2" Text="COMUNIDADE" FontSize="18" LetterSpacing=".6" VerticalAlignment="Center"/>
     
   </Grid>
 </Button>
 <Button Classes="menu" AutomationProperties.Name="CONFIGURAÇÕES" Command="{Binding NavigateCommand}" CommandParameter="Settings">
-  <Grid ColumnDefinitions="22,18,*,Auto">
-    <Path Data="M3,6 L21,6 M3,12 L21,12 M3,18 L21,18 M8,3 L8,9 M16,9 L16,15 M10,15 L10,21" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" Stretch="Uniform"/>
-    <TextBlock Grid.Column="2" Text="CONFIGURAÇÕES" FontSize="20" LetterSpacing=".6" VerticalAlignment="Center"/>
+  <Grid ColumnDefinitions="20,16,*,Auto">
+    <Path Data="M3,6 L21,6 M3,12 L21,12 M3,18 L21,18 M8,3 L8,9 M16,9 L16,15 M10,15 L10,21" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+    <TextBlock Grid.Column="2" Text="CONFIGURAÇÕES" FontSize="18" LetterSpacing=".6" VerticalAlignment="Center"/>
     
   </Grid>
 </Button>
 <Button Classes="menu" AutomationProperties.Name="CRÉDITOS" Command="{Binding NavigateCommand}" CommandParameter="Credits">
-  <Grid ColumnDefinitions="22,18,*,Auto">
-    <Path Data="M12,2 A10,10 0 1 0 12,22 A10,10 0 1 0 12,2 M12,10 L12,17 M12,6 L12,7" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" Stretch="Uniform"/>
-    <TextBlock Grid.Column="2" Text="CRÉDITOS" FontSize="20" LetterSpacing=".6" VerticalAlignment="Center"/>
+  <Grid ColumnDefinitions="20,16,*,Auto">
+    <Path Data="M12,2 A10,10 0 1 0 12,22 A10,10 0 1 0 12,2 M12,10 L12,17 M12,6 L12,7" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+    <TextBlock Grid.Column="2" Text="CRÉDITOS" FontSize="18" LetterSpacing=".6" VerticalAlignment="Center"/>
     
   </Grid>
 </Button>
 <Button Classes="menu" AutomationProperties.Name="SAIR" Command="{Binding ExitCommand}" >
-  <Grid ColumnDefinitions="22,18,*,Auto">
-    <Path Data="M5,5 L19,19 M19,5 L5,19" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" Stretch="Uniform"/>
-    <TextBlock Grid.Column="2" Text="SAIR" FontSize="20" LetterSpacing=".6" VerticalAlignment="Center"/>
+  <Grid ColumnDefinitions="20,16,*,Auto">
+    <Path Data="M5,5 L19,19 M19,5 L5,19" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="20" Height="20" Stretch="Uniform"/>
+    <TextBlock Grid.Column="2" Text="SAIR" FontSize="18" LetterSpacing=".6" VerticalAlignment="Center"/>
     
   </Grid>
 </Button>
     </StackPanel>
-    <StackPanel Canvas.Right="0" Canvas.Top="304" Width="324" Spacing="9">
-     <Border Background="{StaticResource PanelBrush}" Height="224">
+    <StackPanel Canvas.Right="22" Canvas.Top="300" Width="294" Spacing="8">
+     <Border Background="{StaticResource PanelBrush}" Height="200">
       <StackPanel>
-       <Border Background="{StaticResource PanelHeaderBrush}" Height="38"><TextBlock Text="NOTAS DE ATUALIZAÇÃO" FontSize="15" LetterSpacing=".6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-       <StackPanel Margin="12" Spacing="6">
-        <Border Height="90" ClipToBounds="True" Background="#151824"><Image Source="{Binding NewsImage}" Stretch="UniformToFill" VerticalAlignment="Center"/></Border>
+       <Border Background="{StaticResource PanelHeaderBrush}" Height="34"><TextBlock Text="NOTAS DE ATUALIZAÇÃO" FontSize="13.5" LetterSpacing=".6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+       <StackPanel Margin="10" Spacing="5">
+        <Border Height="86" ClipToBounds="True" Background="#151824"><Image Source="{Binding NewsImage}" Stretch="UniformToFill" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/></Border>
         <TextBlock Text="{Binding Release.Title}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/>
         <TextBlock Text="{Binding Release.Summary}" FontSize="12.5" LineHeight="17.5" TextWrapping="Wrap" MaxLines="3" Foreground="{StaticResource SecondaryBrush}"/>
        </StackPanel>
       </StackPanel>
      </Border>
-     <Border Background="{StaticResource PanelBrush}" MinHeight="166">
+     <Border Background="{StaticResource PanelBrush}" MinHeight="150">
       <StackPanel>
-       <Border Background="{StaticResource PanelHeaderBrush}" Height="38"><TextBlock Text="RELATÓRIOS DE ERROS DE MODS" FontSize="15" LetterSpacing=".6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+       <Border Background="{StaticResource PanelHeaderBrush}" Height="34"><TextBlock Text="RELATÓRIOS DE ERROS DE MODS" FontSize="13.5" LetterSpacing=".6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
        <ItemsControl ItemsSource="{Binding HomeIssues}" Margin="8,6,8,0">
         <ItemsControl.ItemTemplate><DataTemplate x:DataType="models:ModIssue">
-  <Border Background="#12FFFFFF" Padding="6" Margin="0,0,0,4" Height="52">
-    <Grid ColumnDefinitions="40,*,30" ColumnSpacing="10">
-      <Border Background="#20FF8B27"><Path Data="M5,4 Q5,2 8,2 L16,2 Q19,2 19,5 L19,18 5,18 Z M5,11 L19,11 M8,18 L8,22 M16,18 L16,22" Stroke="#FF8B27" StrokeThickness="2" Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+  <Border Background="#12FFFFFF" Padding="6" Margin="0,0,0,4" Height="46">
+    <Grid ColumnDefinitions="34,*,26" ColumnSpacing="8">
+      <Border Background="#20FF8B27"><Path Data="M5,4 Q5,2 8,2 L16,2 Q19,2 19,5 L19,18 5,18 Z M5,11 L19,11 M8,18 L8,22 M16,18 L16,22" Stroke="#FF8B27" StrokeThickness="2" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{StaticResource SecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{StaticResource SecondaryBrush}" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
-      <Grid Grid.Column="2" Width="30" Height="30" VerticalAlignment="Center">
-        <Path Data="M15,2 L29,27 1,27 Z" Fill="#FF8B27" Width="28" Height="26" Stretch="Uniform"/>
+      <Grid Grid.Column="2" Width="26" Height="26" VerticalAlignment="Center">
+        <Path Data="M15,2 L29,27 1,27 Z" Fill="#FF8B27" Width="24" Height="23" Stretch="Uniform"/>
         <TextBlock Text="!" FontWeight="Bold" FontSize="20" Foreground="#1B1006" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Grid>
     </Grid>
@@ -107,11 +107,10 @@
       </StackPanel>
      </Border>
     </StackPanel>
-    <StackPanel Canvas.Right="72" Canvas.Bottom="28" Orientation="Horizontal" Spacing="10">
+    <StackPanel Canvas.Right="60" Canvas.Bottom="28" Orientation="Horizontal" Spacing="10">
      <Button Classes="social" Content="Discord" AutomationProperties.Name="Discord" Command="{Binding OpenDiscordCommand}"/>
      <Button Classes="social" Content="GitHub" AutomationProperties.Name="GitHub" Command="{Binding OpenGithubCommand}"/>
     </StackPanel>
-    <TextBlock Canvas.Left="28" Canvas.Bottom="28" Text="PREVIEW 0.2 · F11 TELA CHEIA" FontSize="12" Foreground="{StaticResource SecondaryBrush}"/>
    </Canvas>
   </Viewbox>
   <Border IsVisible="{Binding IsPage}" Background="{StaticResource PanelBrush}" MaxWidth="850" Margin="40,66,40,50" Padding="28" HorizontalAlignment="Stretch" VerticalAlignment="Center">
@@ -140,15 +139,15 @@
      <StackPanel IsVisible="{Binding IsMods}" Spacing="8">
       <TextBlock Text="Demonstração: estes são exemplos, não erros detectados no seu jogo." Foreground="{StaticResource SecondaryBrush}" TextWrapping="Wrap"/>
       <ItemsControl ItemsSource="{Binding Issues}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="models:ModIssue">
-  <Border Background="#12FFFFFF" Padding="6" Margin="0,0,0,4" Height="52">
-    <Grid ColumnDefinitions="40,*,30" ColumnSpacing="10">
-      <Border Background="#20FF8B27"><Path Data="M5,4 Q5,2 8,2 L16,2 Q19,2 19,5 L19,18 5,18 Z M5,11 L19,11 M8,18 L8,22 M16,18 L16,22" Stroke="#FF8B27" StrokeThickness="2" Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+  <Border Background="#12FFFFFF" Padding="6" Margin="0,0,0,4" Height="46">
+    <Grid ColumnDefinitions="34,*,26" ColumnSpacing="8">
+      <Border Background="#20FF8B27"><Path Data="M5,4 Q5,2 8,2 L16,2 Q19,2 19,5 L19,18 5,18 Z M5,11 L19,11 M8,18 L8,22 M16,18 L16,22" Stroke="#FF8B27" StrokeThickness="2" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{StaticResource SecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Description}" FontSize="11" Foreground="{StaticResource SecondaryBrush}" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
-      <Grid Grid.Column="2" Width="30" Height="30" VerticalAlignment="Center">
-        <Path Data="M15,2 L29,27 1,27 Z" Fill="#FF8B27" Width="28" Height="26" Stretch="Uniform"/>
+      <Grid Grid.Column="2" Width="26" Height="26" VerticalAlignment="Center">
+        <Path Data="M15,2 L29,27 1,27 Z" Fill="#FF8B27" Width="24" Height="23" Stretch="Uniform"/>
         <TextBlock Text="!" FontWeight="Bold" FontSize="20" Foreground="#1B1006" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Grid>
     </Grid>
@@ -161,7 +160,8 @@
     </StackPanel>
    </ScrollViewer>
   </Border>
-  <Border IsVisible="{Binding IsHome}" Background="#A8121622" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,40,0,0" Padding="10,4"><TextBlock Text="{Binding Status}" Foreground="{StaticResource SecondaryBrush}" FontSize="12"/></Border>
+
+  <Border IsVisible="{Binding HasHomeStatus}" Background="#CC121622" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12" Padding="12,6" MaxWidth="760"><TextBlock Text="{Binding Status}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryBrush}"/></Border>
   <Grid VerticalAlignment="Top" Height="36" ColumnDefinitions="*,Auto">
    <Border Background="Transparent" PointerPressed="OnTitlePointerPressed"/>
    <StackPanel Grid.Column="1" Orientation="Horizontal">

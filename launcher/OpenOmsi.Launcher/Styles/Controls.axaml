@@ -19,9 +19,9 @@
     <Setter Property="BorderThickness" Value="2"/>
   </Style>
   <Style Selector="Button.menu">
-    <Setter Property="Width" Value="324"/>
-    <Setter Property="Height" Value="42"/>
-    <Setter Property="Padding" Value="18,0"/>
+    <Setter Property="Width" Value="292"/>
+    <Setter Property="Height" Value="38"/>
+    <Setter Property="Padding" Value="16,0"/>
     <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
     <Setter Property="Foreground" Value="White"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
@@ -31,12 +31,12 @@
     <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
   <Style Selector="Button.social">
-    <Setter Property="Height" Value="40"/>
+    <Setter Property="Height" Value="36"/>
     <Setter Property="CornerRadius" Value="10"/>
-    <Setter Property="Padding" Value="18,0"/>
+    <Setter Property="Padding" Value="16,0"/>
     <Setter Property="Background" Value="#1FFFFFFF"/>
     <Setter Property="Foreground" Value="White"/>
-    <Setter Property="FontSize" Value="15"/>
+    <Setter Property="FontSize" Value="14"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
   <Style Selector="Button.menu:pointerover /template/ ContentPresenter">

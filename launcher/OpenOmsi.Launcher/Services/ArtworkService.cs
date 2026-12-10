@@ -4,24 +4,40 @@ using Serilog;
 namespace OpenOmsi.Launcher.Services;
 public sealed class ArtworkService(ILogger log)
 {
-    public Bitmap? Load(string name, string? fallback = null)
+    // Use original assets without resampling; packaged files are preferred over embedded fallback.
+    public Bitmap? Load(params string[] names)
     {
-        // Portable overrides, then embedded resource. PNGs supplied in preview asset pack.
-        foreach (var path in new[] { Path.Combine(AppContext.BaseDirectory, "Assets", "Backgrounds", name),
-            Path.Combine(AppPaths.DataDirectory, "Assets", "Backgrounds", name) })
+        foreach (var directory in new[] {
+            Path.Combine(AppContext.BaseDirectory, "Assets", "Backgrounds"),
+            Path.Combine(AppPaths.DataDirectory, "Assets", "Backgrounds"),
+            Path.Combine(AppContext.BaseDirectory, "Backgrounds")
+        })
+        foreach (var name in names)
         {
-            try { if (File.Exists(path)) return new Bitmap(path); }
+            var path = Path.Combine(directory, name);
+            try
+            {
+                if (!File.Exists(path)) continue;
+                var bitmap = new Bitmap(path);
+                log.Information("Loaded artwork {Path} ({Width}x{Height})", path, bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+                return bitmap;
+            }
             catch (Exception ex) { log.Warning(ex, "Invalid artwork {Path}", path); }
         }
-        foreach (var candidate in new[] { name, fallback }.OfType<string>())
+        foreach (var name in names)
         {
             try
             {
-                var uri = new Uri("avares://OpenOmsi.Launcher/Assets/Backgrounds/" + candidate);
-                if (AssetLoader.Exists(uri)) { using var stream = AssetLoader.Open(uri); return new Bitmap(stream); }
+                var uri = new Uri("avares://OpenOmsi.Launcher/Assets/Backgrounds/" + name);
+                if (!AssetLoader.Exists(uri)) continue;
+                using var stream = AssetLoader.Open(uri);
+                var bitmap = new Bitmap(stream);
+                log.Information("Loaded embedded artwork {Name} ({Width}x{Height})", name, bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+                return bitmap;
             }
-            catch (Exception ex) { log.Warning(ex, "Could not load artwork {Name}", candidate); }
+            catch (Exception ex) { log.Warning(ex, "Could not load artwork {Name}", name); }
         }
+        log.Warning("Artwork missing: {Names}", string.Join(", ", names));
         return null;
     }
 }
