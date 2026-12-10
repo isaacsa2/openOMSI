@@ -38,6 +38,30 @@ pub(crate) const ENHANCED: &str = concat!(
     include_str!("shaders/enhanced/07_glass.wgsl"),
 );
 
+/// Diagnostic A/B only: main's scene part (3f80e850a), see `diag_main_scene_shader`.
+pub(crate) const DIAG_MAIN_SCENE: &str = concat!(
+    include_str!("shaders/diag_main/scene/01_camera.wgsl"),
+    include_str!("shaders/diag_main/scene/02_bindings.wgsl"),
+    include_str!("shaders/diag_main/scene/03_vertex.wgsl"),
+    include_str!("shaders/diag_main/scene/04_shadow_passes.wgsl"),
+    include_str!("shaders/diag_main/scene/05_sun_shadow.wgsl"),
+    include_str!("shaders/diag_main/scene/06_lights.wgsl"),
+    include_str!("shaders/diag_main/scene/07_patterns_weather.wgsl"),
+    include_str!("shaders/diag_main/scene/08_rain_glass.wgsl"),
+    include_str!("shaders/diag_main/scene/09_vanilla.wgsl"),
+);
+
+/// Diagnostic A/B only: main's enhanced part (3f80e850a).
+pub(crate) const DIAG_MAIN_ENHANCED: &str = concat!(
+    include_str!("shaders/diag_main/enhanced/01_brdf_shadow.wgsl"),
+    include_str!("shaders/diag_main/enhanced/02_lamps.wgsl"),
+    include_str!("shaders/diag_main/enhanced/03_surface.wgsl"),
+    include_str!("shaders/diag_main/enhanced/04_shade.wgsl"),
+    include_str!("shaders/diag_main/enhanced/05_puddles.wgsl"),
+    include_str!("shaders/diag_main/enhanced/06_ground.wgsl"),
+    include_str!("shaders/diag_main/enhanced/07_glass.wgsl"),
+);
+
 const SCENE_PARTS: [&str; 9] = [
     "shaders/scene/01_camera.wgsl",
     "shaders/scene/02_bindings.wgsl",

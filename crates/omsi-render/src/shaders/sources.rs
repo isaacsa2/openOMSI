@@ -242,7 +242,13 @@ pub(crate) fn scene_shader_text(gl: bool) -> String {
 }
 
 pub(crate) fn scene_shader_forms(gl: bool, amd_vulkan: bool, multisampled_shading: bool) -> String {
-    scene_shader_forms_with_scene(gl, amd_vulkan, multisampled_shading, shaders::scene_part())
+    scene_shader_forms_with_scene(
+        gl,
+        amd_vulkan,
+        multisampled_shading,
+        shaders::scene_part(),
+        shaders::enhanced_part(),
+    )
 }
 
 /// Keep the optimized packed interface, but expand the common vertex helper on DX12.
@@ -346,8 +352,24 @@ pub(crate) fn scene_shader_dx12(path: ArrayPath) -> String {
         false,
         MULTISAMPLED_SHADING.load(std::sync::atomic::Ordering::Relaxed),
         &scene,
+        shaders::enhanced_part(),
     );
     arrays_as_textures(&dx12_classic_fragments(&source), path)
+}
+
+/// Diagnostic A/B only: main's scene and enhanced parts (`shaders/diag_main/`, copied from
+/// 3f80e850a) assembled with today's shared parts and transforms, compiled as a second
+/// module so one stage of the Vulkan vanilla pipelines can come from main and the other
+/// from this branch.
+pub(crate) fn diag_main_scene_shader(path: ArrayPath) -> String {
+    let src = scene_shader_forms_with_scene(
+        false,
+        AMD_VULKAN.load(std::sync::atomic::Ordering::Relaxed),
+        MULTISAMPLED_SHADING.load(std::sync::atomic::Ordering::Relaxed),
+        shaders::DIAG_MAIN_SCENE,
+        shaders::DIAG_MAIN_ENHANCED,
+    );
+    arrays_as_textures(&src, path)
 }
 
 fn scene_shader_forms_with_scene(
@@ -355,6 +377,7 @@ fn scene_shader_forms_with_scene(
     amd_vulkan: bool,
     multisampled_shading: bool,
     scene: &str,
+    enhanced: &str,
 ) -> String {
     let src = [
         crate::shaders::hot_wgsl(include_str!("../colour.wgsl"), "colour.wgsl"),
@@ -378,7 +401,7 @@ fn scene_shader_forms_with_scene(
             "beam_shadow_none.wgsl",
         ),
         crate::shaders::hot_wgsl(include_str!("../lamp_air.wgsl"), "lamp_air.wgsl"),
-        shaders::enhanced_part(),
+        enhanced,
     ]
     .join("\n");
     // Enhanced+: the enhanced pass writes the reflections' surfaces as well (`GBUF_FORMAT`)

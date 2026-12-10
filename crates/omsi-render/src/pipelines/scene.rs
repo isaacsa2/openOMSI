@@ -20,7 +20,19 @@ pub(crate) struct SceneBase {
     pub vertex_layout: wgpu::VertexBufferLayout<'static>,
     bias: i32,
     pub(crate) trees: &'static [(&'static str, f64)],
+    /// Diagnostic A/B only: main's scene module, for the `DIAG_MAIN_STAGE` of the Vulkan
+    /// vanilla pipelines (`fs_main`).
+    diag_main: Option<wgpu::ShaderModule>,
 }
+
+/// Diagnostic A/B only: which stage of the Vulkan vanilla pipelines comes from main's shader.
+#[derive(Clone, Copy, PartialEq)]
+enum DiagStage {
+    Vertex,
+    Fragment,
+}
+
+const DIAG_MAIN_STAGE: DiagStage = DiagStage::Fragment;
 
 /// The ground albedo picture's format (see `fs_ground`): sRGB, so that the layers blend as light.
 pub(crate) const GROUND_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -113,6 +125,7 @@ impl SceneBase {
     ) -> SceneBase {
         // DX12 expands the shared vertex helper while retaining the packed interface.
         log::info!("renderer: compiling the scene shaders");
+        let mut vulkan_unpacked = false;
         let source = if adapter_name.ends_with(" (Dx12)") {
             log::info!("renderer: DX12 direct optimized scene vertex path");
             scene_shader_dx12(array_path())
@@ -122,6 +135,7 @@ impl SceneBase {
             // Packing unrelated classic varyings is a suspected Vulkan regression.
             // Restore the previous interface; retain the optimized Enhanced path.
             log::info!("renderer: Vulkan original classic varying interface");
+            vulkan_unpacked = true;
             classic_unpacked_varyings(scene_shader_for(false, array_path()))
         } else {
             scene_shader_source(GL_BACKEND.load(std::sync::atomic::Ordering::Relaxed))
@@ -162,6 +176,24 @@ impl SceneBase {
                 source: wgpu::ShaderSource::Wgsl(source.into()),
             },
         );
+        // (the unpacked classic interface has main's locations and types, so main's stage
+        // links with this branch's other stage)
+        let diag_main = vulkan_unpacked.then(|| {
+            log::info!(
+                "renderer: diagnostic: {} stage of the vanilla pipelines from main's shader",
+                match DIAG_MAIN_STAGE {
+                    DiagStage::Vertex => "vertex",
+                    DiagStage::Fragment => "fragment",
+                }
+            );
+            compile_shader(
+                device,
+                wgpu::ShaderModuleDescriptor {
+                    label: Some("omsi main (diagnostic)"),
+                    source: wgpu::ShaderSource::Wgsl(diag_main_scene_shader(array_path()).into()),
+                },
+            )
+        });
         let shadow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("shadow camera"),
             entries: &[
@@ -239,6 +271,7 @@ impl SceneBase {
             } else {
                 &[]
             },
+            diag_main,
         }
     }
 
@@ -285,13 +318,25 @@ impl SceneBase {
         if crate::gl_backend() {
             compact_gl_constants(&mut constants);
         }
+        let main_stage = self.diag_main.as_ref().filter(|_| fs == "fs_main");
+        let vertex_module = main_stage
+            .filter(|_| DIAG_MAIN_STAGE == DiagStage::Vertex)
+            .unwrap_or(&self.shader);
+        let fragment_module = main_stage
+            .filter(|_| DIAG_MAIN_STAGE == DiagStage::Fragment)
+            .unwrap_or(&self.shader);
+        if !std::ptr::eq(fragment_module, &self.shader) {
+            // (main's module has no OPAQUE_SCENE: main draws every opaque material with
+            // its dynamic alpha mode)
+            constants.retain(|(name, _)| *name != "OPAQUE_SCENE");
+        }
         compile_pipeline(
             device,
             &wgpu::RenderPipelineDescriptor {
                 label: Some("omsi"),
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
-                    module: &self.shader,
+                    module: vertex_module,
                     entry_point: Some(if fs == "fs_surface_depth" {
                         "vs_depth"
                     } else if fs.starts_with("fs_enhanced") {
@@ -334,7 +379,7 @@ impl SceneBase {
                     alpha_to_coverage_enabled: use_alpha_to_coverage,
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: &self.shader,
+                    module: fragment_module,
                     entry_point: Some(fs),
                     targets: &color_targets_for(
                         format,
