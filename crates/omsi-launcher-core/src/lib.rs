@@ -3699,6 +3699,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
         ("time_speed", json!("1")),
         ("time_sync", json!(false)),
         ("metar_sync", json!(false)),
+        ("metar_sun_sync", json!(false)),
         ("metar_station", json!("")),
         ("machine_translation", json!(false)),
         ("shadow_casters", json!("all")),
@@ -4505,6 +4506,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             | "get_up"
             | "time_sync"
             | "metar_sync"
+            | "metar_sun_sync"
             | "ui_scale_window"
             | "notes"
             | "notes_driving"
