@@ -148,8 +148,15 @@ def main():
            "crates", "launcher", "android", "apple", check=False).returncode == 0:
         print("Not pushing: conflict markers remain in code", file=sys.stderr)
         return 3
+    # The Actions token has no workflows scope. Keep workflow files unchanged
+    # in this single push; their integrated versions are applied afterwards
+    # through the repository connector, without running any build.
+    git("checkout", os.environ["GITHUB_SHA"], "--", ".github/workflows")
+    git("reset", "--soft", os.environ["GITHUB_SHA"])
+    git("add", "-A")
+    git("commit", "-m", "Integrate open PRs except #405 (no compilation)")
     git("push", "origin", "HEAD:refs/heads/" + BRANCH)
-    print("Merged branch pushed without compiling.", flush=True)
+    print("Integrated source branch pushed without compiling.", flush=True)
     return 0
 
 if __name__ == "__main__":
