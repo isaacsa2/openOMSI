@@ -1430,4 +1430,3 @@ impl RigidBody {
         impacts
     }
 }
-
