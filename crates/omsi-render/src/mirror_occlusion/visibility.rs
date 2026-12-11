@@ -353,7 +353,10 @@ impl Renderer {
             .main_batches
             .iter()
             .chain(&plan.cab_batches)
-            .any(|b| scene.materials.get(b.material as usize).is_none_or(|m| m.uniform.sway[0] > 0.0))
+            .any(|b| {
+                let material = scene.materials.get(b.material as usize);
+                material.is_none_or(|m| m.uniform.sway[0] > 0.0)
+            })
         {
             return Vec::new();
         }
@@ -373,7 +376,10 @@ impl Renderer {
                 || plan
                     .rain_batches
                     .iter()
-                    .any(|b| scene.materials.get(b.material as usize).is_none_or(|m| m.uses_texture(id)))
+                    .any(|b| {
+                        let material = scene.materials.get(b.material as usize);
+                        material.is_none_or(|m| m.uses_texture(id))
+                    })
             {
                 continue;
             }
@@ -381,7 +387,10 @@ impl Renderer {
                 .main_batches
                 .iter()
                 .chain(&plan.cab_batches)
-                .filter(|b| scene.materials.get(b.material as usize).is_some_and(|m| m.uses_texture(id)))
+                .filter(|b| {
+                    let material = scene.materials.get(b.material as usize);
+                    material.is_some_and(|m| m.uses_texture(id))
+                })
                 .collect();
             if draws.iter().any(|b| !opaque_unbiased(b.pipe)) {
                 continue;
