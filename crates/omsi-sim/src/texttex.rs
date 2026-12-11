@@ -710,7 +710,10 @@ mod tests {
             resolve(&mut lib, "Unlabelled Script Font", true).as_deref(),
             Some("Replacement 16x9")
         );
-        assert!(lib.get_for_vehicle("Optional HOF Probe", None, true, &decode).is_none());
+        assert!(
+            lib.get_for_vehicle("Optional HOF Probe", None, true, &decode)
+                .is_none()
+        );
         assert_eq!(
             resolve(&mut lib, "Missing 7x4", false).as_deref(),
             Some("Replacement 16x9")

@@ -408,6 +408,7 @@ mod omsi_grip_tests {
         let g = GroundWeather::of(&host);
         assert!((g.ground_moisture - 51.0).abs() < 1e-3 && g.snow_on_road && !g.raining);
     }
+
     #[test]
     fn special_surface_flags_keep_their_material_grip() {
         let dry = weather(15.0, false, 0.0, 0.0);
@@ -418,5 +419,4 @@ mod omsi_grip_tests {
             assert_eq!(omsi_tyre_mu(10 | flags, NO_PUDDLE, &dry), pooled);
         }
     }
-
 }

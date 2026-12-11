@@ -47,9 +47,8 @@ pub mod route_arrows;
 pub mod threads;
 pub mod trolley_derive;
 pub mod trolley_view;
-pub mod wheel_surface;
 pub mod vehicle_view_sync;
-pub use vehicle_view_sync::*;
+pub mod wheel_surface;
 pub mod window_wipers;
 
 mod batching;
@@ -108,6 +107,7 @@ pub use lamp_slots::*;
 pub use terrain_paint::*;
 pub use vehicle_materials::*;
 pub use vehicle_types::*;
+pub use vehicle_view_sync::*;
 pub use world::*;
 
 #[cfg(test)]
