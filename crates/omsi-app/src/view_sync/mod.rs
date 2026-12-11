@@ -40,9 +40,10 @@ pub(crate) mod lan;
 pub(crate) mod people;
 pub(crate) mod traffic;
 pub(crate) mod traffic_audio;
+pub(crate) mod vehicle {
+    pub(crate) use omsi_scene::vehicle_view_sync::*;
+}
 pub(crate) mod vehicle_damage;
-
-pub(crate) use omsi_scene::vehicle_view_sync as vehicle;
 
 use crate::humans::Humans;
 use crate::scene::World;
