@@ -1,3 +1,4 @@
+//! The window's size in the settings text (`resolution=`, `window_size=`).
 use super::Settings;
 
 /// `resolution=` (or `window_size=`) of a settings text, the last one written.
