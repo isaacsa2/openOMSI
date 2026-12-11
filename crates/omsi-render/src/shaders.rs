@@ -193,6 +193,13 @@ mod tests {
         }
     }
 
+    /// Regression: one occlusion helper is required for valid DX12/Vulkan/GL shaders.
+    #[test]
+    fn scene_shader_defines_vehicle_occlusion_once() {
+        let declarations = super::SCENE.matches("fn own_vehicle_blocks_local(").count();
+        assert_eq!(declarations, 1);
+    }
+
     /// A display's light map lifts it to its own colour (#2051); a roller blind's lamp is
     /// only a surface's light and keeps ADDSMOOTH's day/night factor (#3472). The GPU test
     /// in `light_maps` measures the two; this one runs without an adapter.

@@ -89,6 +89,7 @@ mod lanes;
 pub mod schedule_paper;
 mod season_looks;
 pub mod tiles;
+pub mod unreal_export;
 mod vehicles;
 
 pub use batching::*;

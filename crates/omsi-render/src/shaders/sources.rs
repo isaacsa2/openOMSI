@@ -541,8 +541,13 @@ pub(crate) fn lean_rain(src: String) -> String {
     // (no line end in the pattern: a Windows checkout turns the file's into CRLF)
     const LAMPS: &str =
         "l = max(precip_light(in.pos, to_eye, true) - round, vec3<f32>(0.0)) * 1.5 + l;";
-    debug_assert_eq!(src.matches(LAMPS).count(), 1);
-    src.replace(LAMPS, "")
+    // Newer OMSI rain shaders already use ambient lighting directly. For those
+    // sources (including hot-reloaded mods), there is no lamp loop to remove.
+    if src.contains(LAMPS) {
+        src.replace(LAMPS, "")
+    } else {
+        src
+    }
 }
 
 pub(crate) fn roof_as_float(src: String) -> String {

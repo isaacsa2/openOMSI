@@ -129,6 +129,7 @@ mod depot_bus;
 mod devtools;
 #[rustfmt::skip]
 mod telemetry;
+mod unreal_bridge;
 #[rustfmt::skip]
 mod themes;
 mod remote;
