@@ -23,7 +23,13 @@ struct ExportState {
 }
 
 impl ExportState {
-    fn image(&mut self, world: &World, name: &str, dirs: &[PathBuf], output: &Path) -> Option<String> {
+    fn image(
+        &mut self,
+        world: &World,
+        name: &str,
+        dirs: &[PathBuf],
+        output: &Path,
+    ) -> Option<String> {
         if name.trim().is_empty() || crate::is_null_texture(name) {
             return None;
         }
@@ -36,7 +42,14 @@ impl ExportState {
         let file = format!("textures/t_{:06}.png", self.textures.len());
         let dst = output.join(&file);
         fs::create_dir_all(dst.parent()?).ok()?;
-        image::save_buffer(&dst, &image.rgba, image.width, image.height, image::ColorType::Rgba8).ok()?;
+        image::save_buffer(
+            &dst,
+            &image.rgba,
+            image.width,
+            image.height,
+            image::ColorType::Rgba8,
+        )
+        .ok()?;
         self.textures.insert(path, file.clone());
         Some(file)
     }
@@ -60,7 +73,9 @@ fn push_mesh(
     let normal_xf = xf.inverse().transpose();
     for &(first, count, slot) in &mesh.ranges {
         let end = (first as usize).saturating_add(count as usize);
-        let Some(indices) = mesh.indices.get(first as usize..end) else { continue };
+        let Some(indices) = mesh.indices.get(first as usize..end) else {
+            continue;
+        };
         if indices.len() < 3 || indices.len() % 3 != 0 {
             continue;
         }
@@ -82,10 +97,14 @@ fn push_mesh(
         if base > (u32::MAX as usize).saturating_sub(mesh.positions.len()) {
             continue;
         }
-        let local: Vec<[f32; 3]> = mesh.positions.iter().map(|&p| {
-            let v = xf.transform_point3(p) + offset;
-            [v.x, v.y, v.z]
-        }).collect();
+        let local: Vec<[f32; 3]> = mesh
+            .positions
+            .iter()
+            .map(|&p| {
+                let v = xf.transform_point3(p) + offset;
+                [v.x, v.y, v.z]
+            })
+            .collect();
         if local.iter().flatten().any(|c| !c.is_finite()) {
             continue;
         }
@@ -103,7 +122,9 @@ fn push_mesh(
             let uv = mesh.uvs.get(i).copied().unwrap_or_default();
             [uv.x, uv.y]
         }));
-        batch.triangles.extend(indices.iter().map(|&i| i + base as u32));
+        batch
+            .triangles
+            .extend(indices.iter().map(|&i| i + base as u32));
     }
 }
 
@@ -125,49 +146,119 @@ pub fn export_tiles(world: &World, tiles: &[(i32, i32, PathBuf)], output: &Path)
             let identity = Mat4::IDENTITY;
             let ground_dirs = world.ground_dirs();
             let ground = world.global.ground_textures.first();
-            let ground_name = ground.map(|g| g.texture.as_str()).unwrap_or("Texture/gras.bmp");
+            let ground_name = ground
+                .map(|g| g.texture.as_str())
+                .unwrap_or("Texture/gras.bmp");
             let ground_texture = textures.image(world, ground_name, &ground_dirs, output);
             let ground_material = omsi_o3d::Material {
                 texture: ground_name.to_string(),
                 ..Default::default()
             };
             if let Some(mesh) = tile.terrain.as_ref() {
-                push_mesh(&mut batches, mesh, identity, zero, std::slice::from_ref(&ground_material), &[], &ground_dirs, world, &mut textures, output);
+                push_mesh(
+                    &mut batches,
+                    mesh,
+                    identity,
+                    zero,
+                    std::slice::from_ref(&ground_material),
+                    &[],
+                    &ground_dirs,
+                    world,
+                    &mut textures,
+                    output,
+                );
             }
             if !tile.hole_walls.indices.is_empty() {
-                push_mesh(&mut batches, &tile.hole_walls, identity, zero, std::slice::from_ref(&ground_material), &[], &ground_dirs, world, &mut textures, output);
+                push_mesh(
+                    &mut batches,
+                    &tile.hole_walls,
+                    identity,
+                    zero,
+                    std::slice::from_ref(&ground_material),
+                    &[],
+                    &ground_dirs,
+                    world,
+                    &mut textures,
+                    output,
+                );
             }
             // All spline road geometry comes from the actual .sli profiles and tile .map.
             for (mesh, spline, _, _, _) in &tile.splines {
                 let dirs = world.texture_dirs(&world.root, &spline.dir);
-                let materials: Vec<omsi_o3d::Material> = spline.def.textures.iter().map(|t| omsi_o3d::Material {
-                    texture: t.file.clone(),
-                    ..Default::default()
-                }).collect();
+                let materials: Vec<omsi_o3d::Material> = spline
+                    .def
+                    .textures
+                    .iter()
+                    .map(|t| omsi_o3d::Material {
+                        texture: t.file.clone(),
+                        ..Default::default()
+                    })
+                    .collect();
                 let alpha: Vec<i32> = spline.def.textures.iter().map(|t| t.alpha as i32).collect();
-                push_mesh(&mut batches, mesh, identity, zero, &materials, &alpha, &dirs, world, &mut textures, output);
+                push_mesh(
+                    &mut batches,
+                    mesh,
+                    identity,
+                    zero,
+                    &materials,
+                    &alpha,
+                    &dirs,
+                    world,
+                    &mut textures,
+                    output,
+                );
             }
             for object in &tile.objects {
                 let dirs = world.object_texture_dirs(&object.ot);
                 let pos = (object.pos - tile.origin).as_vec3();
                 for (index, (mesh, materials, overrides)) in object.ot.meshes.iter().enumerate() {
-                    let source = object.warped.as_ref().and_then(|v| v.get(index)).unwrap_or(mesh);
-                    let alpha: Vec<i32> = materials.iter().map(|mat| {
-                        overrides.iter().filter(|o| o.texture.eq_ignore_ascii_case(&mat.texture) && o.alpha_set)
-                            .map(|o| o.alpha).last().unwrap_or(0)
-                    }).collect();
-                    push_mesh(&mut batches, source, object.xf, pos, materials, &alpha, &dirs, world, &mut textures, output);
+                    let source = object
+                        .warped
+                        .as_ref()
+                        .and_then(|v| v.get(index))
+                        .unwrap_or(mesh);
+                    let alpha: Vec<i32> = materials
+                        .iter()
+                        .map(|mat| {
+                            overrides
+                                .iter()
+                                .filter(|o| {
+                                    o.texture.eq_ignore_ascii_case(&mat.texture) && o.alpha_set
+                                })
+                                .map(|o| o.alpha)
+                                .last()
+                                .unwrap_or(0)
+                        })
+                        .collect();
+                    push_mesh(
+                        &mut batches,
+                        source,
+                        object.xf,
+                        pos,
+                        materials,
+                        &alpha,
+                        &dirs,
+                        world,
+                        &mut textures,
+                        output,
+                    );
                 }
             }
-            let parts: Vec<_> = batches.into_values().filter(|b| !b.triangles.is_empty()).map(|b| serde_json::json!({
-                "texture": b.texture,
-                "color": b.color,
-                "alpha_mode": b.alpha,
-                "positions_m": b.positions,
-                "normals": b.normals,
-                "uv": b.uv,
-                "triangles": b.triangles
-            })).collect();
+            let parts: Vec<_> = batches
+                .into_values()
+                .filter(|b| !b.triangles.is_empty())
+                .map(|b| {
+                    serde_json::json!({
+                        "texture": b.texture,
+                        "color": b.color,
+                        "alpha_mode": b.alpha,
+                        "positions_m": b.positions,
+                        "normals": b.normals,
+                        "uv": b.uv,
+                        "triangles": b.triangles
+                    })
+                })
+                .collect();
             let file = format!("tile_{}_{}.json", tile.tx, tile.ty);
             let document = serde_json::json!({
                 "version": 1, "tile": [tile.tx, tile.ty],
@@ -188,7 +279,10 @@ pub fn export_tiles(world: &World, tiles: &[(i32, i32, PathBuf)], output: &Path)
         "tiles": entries,
         "limitations": ["dynamic text/HTML textures", "terrain paint layers", "water shading", "tree billboards", "scripted meshes", "moving traffic", "animated bus meshes", "night maps", "mirrors"]
     });
-    fs::write(output.join("scene.json"), serde_json::to_vec_pretty(&manifest)?)?;
+    fs::write(
+        output.join("scene.json"),
+        serde_json::to_vec_pretty(&manifest)?,
+    )?;
     Ok(())
 }
 
@@ -209,6 +303,9 @@ mod tests {
 
     #[test]
     fn path_names_are_tile_specific() {
-        assert_ne!(format!("tile_{}_{}.json", 0, 1), format!("tile_{}_{}.json", 1, 0));
+        assert_ne!(
+            format!("tile_{}_{}.json", 0, 1),
+            format!("tile_{}_{}.json", 1, 0)
+        );
     }
 }
