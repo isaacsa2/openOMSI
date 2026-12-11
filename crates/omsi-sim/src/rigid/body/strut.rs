@@ -5,7 +5,7 @@ use super::*;
 /// Omsi.exe's strut for one wheel (see `RigidBody::step_slice`): returns the tyre's force,
 /// its static part and the strut's force.
 #[allow(clippy::too_many_arguments)]
-fn omsi_strut(
+pub(super) fn omsi_strut(
     w: &mut RigidWheel,
     r: f32,
     hub0: DVec3,
