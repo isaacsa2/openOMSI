@@ -82,7 +82,6 @@ pub mod camera_util;
 pub mod check;
 pub mod editor;
 pub mod export;
-pub mod unreal_export;
 pub mod head_idle;
 pub mod host;
 pub mod hud;
@@ -90,6 +89,7 @@ mod lanes;
 pub mod schedule_paper;
 mod season_looks;
 pub mod tiles;
+pub mod unreal_export;
 mod vehicles;
 
 pub use batching::*;
