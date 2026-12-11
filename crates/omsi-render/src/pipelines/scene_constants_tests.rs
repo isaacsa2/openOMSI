@@ -59,3 +59,32 @@ fn classic_shader_diagnostics_validate() {
         .expect("classic A/B shader must validate");
     }
 }
+
+/// Every source the renderer builds for Vulkan and DX12 takes all of the conservative
+/// patterns, and still validates: a pattern that no longer matches would make an A/B run
+/// compare the optimized form with itself.
+#[test]
+fn conservative_scene_branches_apply_to_every_native_source() {
+    use wgpu::naga;
+    let sources = [
+        ("default", scene_shader_for(false, ArrayPath::Storage)),
+        (
+            "vulkan classic",
+            classic_unpacked_varyings(scene_shader_for(false, ArrayPath::Storage)),
+        ),
+        ("dx12", scene_shader_dx12(ArrayPath::Storage)),
+    ];
+    for (name, source) in sources {
+        let (conservative, applied) = conservative_scene_branches(source.clone());
+        assert_eq!(applied, CONSERVATIVE_PATTERNS, "{name}");
+        assert_ne!(source, conservative, "{name}");
+        let module = naga::front::wgsl::parse_str(&conservative)
+            .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&conservative)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
+}
