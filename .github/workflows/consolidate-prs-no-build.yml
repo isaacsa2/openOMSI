@@ -1,0 +1,25 @@
+name: Consolidate open PR conflicts (no build)
+
+on:
+  push:
+    branches: [integration/consolidated-prs-except-405]
+    paths:
+      - scripts/consolidate-prs-no-build.py
+      - .github/workflows/consolidate-prs-no-build.yml
+
+permissions:
+  contents: write
+
+jobs:
+  merge-only:
+    name: Git merge only (NO compilation or tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout the isolated branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Integrate PR branches and record textual conflict decisions
+        run: python3 scripts/consolidate-prs-no-build.py
