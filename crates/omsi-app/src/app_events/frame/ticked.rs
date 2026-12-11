@@ -49,6 +49,8 @@ impl App {
         frame.set_daylight(daylight);
         frame.app().fixed_tick.frame_done(ticks, daylight);
         crate::frame_stages::run(&mut frame, FRAME_AFTER)?;
+        // Opt-in local preview: never changes the simulation or the wgpu renderer.
+        crate::unreal_bridge::emit(frame.app());
         Ok(())
     }
 
