@@ -414,7 +414,11 @@ mod omsi_grip_tests {
         let dry = weather(15.0, false, 0.0, 0.0);
         let ice = omsi_tyre_mu(9, NO_PUDDLE, &dry);
         let pooled = omsi_tyre_mu(10, NO_PUDDLE, &dry);
-        for flags in [SURFACE_MOISTURE, SURFACE_PUDDLES, SURFACE_MOISTURE | SURFACE_PUDDLES] {
+        for flags in [
+            SURFACE_MOISTURE,
+            SURFACE_PUDDLES,
+            SURFACE_MOISTURE | SURFACE_PUDDLES,
+        ] {
             assert_eq!(omsi_tyre_mu(9 | flags, NO_PUDDLE, &dry), ice);
             assert_eq!(omsi_tyre_mu(10 | flags, NO_PUDDLE, &dry), pooled);
         }
