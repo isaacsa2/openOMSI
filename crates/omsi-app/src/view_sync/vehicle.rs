@@ -729,10 +729,7 @@ pub fn sync_vehicle_textures(
         // (far away what the scripts redraw goes up every half second: `displays_far`)
         if !render.displays_far {
             if let Some(Some(tex)) = render.script_textures.get(i) {
-                if *budget == 0
-                    || !st.has_pending_upload()
-                    || waiting.contains(tex)
-                {
+                if *budget == 0 || !st.has_pending_upload() || waiting.contains(tex) {
                     continue;
                 }
                 *budget = budget.saturating_sub(upload_script_texture(
