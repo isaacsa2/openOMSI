@@ -74,14 +74,20 @@ fn bridge() -> Option<&'static Bridge> {
 /// No camera or invalid numeric data means no packet.
 pub(crate) fn emit(app: &crate::app::App) {
     let Some(bridge) = bridge() else { return };
-    let Ok(mut last) = bridge.last_sent.try_lock() else { return };
+    let Ok(mut last) = bridge.last_sent.try_lock() else {
+        return;
+    };
     if last.elapsed() < PERIOD {
         return;
     }
     *last = Instant::now();
 
-    let Some(camera) = app.camera.as_ref() else { return };
-    let Some(camera_position) = position_m(camera.position) else { return };
+    let Some(camera) = app.camera.as_ref() else {
+        return;
+    };
+    let Some(camera_position) = position_m(camera.position) else {
+        return;
+    };
     if ![camera.yaw, camera.pitch, camera.roll, camera.fov_deg]
         .iter()
         .all(|n| n.is_finite())
