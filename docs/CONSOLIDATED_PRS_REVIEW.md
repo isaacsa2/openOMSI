@@ -163,3 +163,14 @@ Textual conflict selections require review when compilation is authorized.
 PR #405 was not fetched or merged.
 
 All expected named feature markers were present.
+
+## Manual integration corrections
+
+- Reconciled all 288 public Settings fields with the desktop initializer; restored seven defaults missing after merging mobile settings with renderer, weather and audio settings.
+- Preserved the METAR solar toggle beside the mobile camera drag, arrow and return toggles in the same options module.
+- Preserved the renderer PR's performance comparison and optional DX12 diagnostic workflow changes.
+- Corrected the destination matrix cell-size order to width × height in the missing-font replacement code.
+- Removed the temporary Git-only consolidation workflow and script; no pull request was opened.
+- Verified that the integrated branch remains based on the current main and that the translated mobile, METAR and font settings are present in Brazilian Portuguese.
+
+Compilation, Rust tests, formatting checks, benchmarks and runtime validation have deliberately not been started, pending explicit user authorization.
