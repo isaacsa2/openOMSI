@@ -673,6 +673,29 @@ fn a_car_passes_on_the_oncoming_lane_of_its_own_carriageway_only() {
     assert!(car(&t, me).unwrap().passing.is_none());
 }
 
+#[test]
+fn omsi2_traffic_stays_on_its_path_past_parked_cars() {
+    let f = Fixture::new();
+    let (mut t, me) = parked_scene(&f, two_way(3.5, None));
+    t.omsi2_traffic = true;
+    t.drive_through_parked = true;
+    let mut past = false;
+    for _ in 0..(30.0 / DT) as usize {
+        t.tick(DT, None);
+        let Some(c) = car(&t, me) else {
+            past = true;
+            break;
+        };
+        assert!(c.passing.is_none());
+        assert!(c.state.lateral.abs() < 0.1);
+        if c.state.lane == 0 && c.state.s > 110.0 {
+            past = true;
+            break;
+        }
+    }
+    assert!(past, "parked scenery must not block path traffic");
+}
+
 /// By default a car stops behind a parked car standing in its lane (where it cannot go round
 /// it, it waits); asked to drive through (`ai_drive_through_parked = 1`, as Omsi.exe), it does
 /// not freeze there.

@@ -202,6 +202,8 @@ impl Traffic {
         // (#1773: off, an early timetable bus waits at every stop, as in OMSI)
         let settings = crate::settings::Settings::load();
         sim.timed_waits_only = settings.ai_wait_timed_stops_only;
+        sim.omsi2_traffic = settings.ai_omsi2_traffic;
+        sim.drive_through_parked = sim.omsi2_traffic;
         sim.reaction_factor = settings.ai_reaction;
         sim.honk_factor = settings.ai_honk_factor;
         sim.extended = extended;

@@ -233,9 +233,9 @@ impl TrafficSim {
                 why = "corridor";
             } else if self.queues_for_own_stop(i, sc.lead, sc.obstacle_len) {
                 why = "own_stop";
-            } else if self.discretionary_change(i, ts) {
+            } else if !self.omsi2_traffic && self.discretionary_change(i, ts) {
                 why = "choice";
-            } else {
+            } else if !self.omsi2_traffic {
                 // going round what stands in the way: the lane beside, else the other
                 // half of the road. With `OMSI_AI_YIELD_OUT_CHANGE`, a bus indicating out of
                 // its stop is moved for at once, before the car has had to brake for it;

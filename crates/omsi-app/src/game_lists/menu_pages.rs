@@ -111,6 +111,7 @@ pub(super) fn options_pages(app: &App) -> Vec<Page> {
         pick("ai_unsched_factor", "Random traffic", later),
         pick("ai_max_scheduled", "Timetable vehicles", later),
         pick("ai_max_parked", "Parked cars", later),
+        switch_row(app, "ai_omsi2_traffic", "OMSI 2 traffic compatibility", "Follow map paths, ignore parked scenery and people outside map crossings, and disable optional passing. Applies on map load."),
         pick("ai_max_humans", "People at once", later),
         pick("parked_buses_drawn", "Parked buses on a server", "How many of the buses parked near you are drawn; fewer take less memory"),
     ]

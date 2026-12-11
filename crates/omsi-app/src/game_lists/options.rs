@@ -706,6 +706,7 @@ pub(super) fn toggle_now(app: &App, id: &str) -> Option<bool> {
         "announce_departure" => s.announce_departure,
         "announce_approach" => s.announce_approach,
         "collision_pedestrians" => s.collision_pedestrians,
+        "ai_omsi2_traffic" => s.ai_omsi2_traffic,
         "ssao" => s.ssao,
         "detail_textures" => s.detail_textures,
         "clouds" => s.clouds,
@@ -1128,6 +1129,10 @@ fn toggle_set_environment_and_graphics(
         "announce_approach" => {
             app.settings.announce_approach = on;
             Some(("announce_approach", bit))
+        }
+        "ai_omsi2_traffic" => {
+            app.settings.ai_omsi2_traffic = on;
+            Some(("ai_omsi2_traffic", bit))
         }
         "collision_pedestrians" => {
             app.settings.collision_pedestrians = on;

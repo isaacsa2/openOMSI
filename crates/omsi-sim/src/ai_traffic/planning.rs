@@ -298,13 +298,15 @@ impl TrafficSim {
     ) -> bool {
         // Parked scenery cars are not in `by_lane`. An otherwise empty lane must still
         // leave room for this vehicle before it starts moving over.
-        if !parked_lane_clear(
-            self.parked.get(&lane).map(Vec::as_slice).unwrap_or(&[]),
-            s,
-            back,
-            ahead,
-            self.cars[i].half_width,
-        ) {
+        if !self.omsi2_traffic
+            && !parked_lane_clear(
+                self.parked.get(&lane).map(Vec::as_slice).unwrap_or(&[]),
+                s,
+                back,
+                ahead,
+                self.cars[i].half_width,
+            )
+        {
             return false;
         }
         let Some(list) = by_lane.get(&lane) else {
@@ -392,13 +394,15 @@ impl TrafficSim {
         by_lane: &HashMap<usize, Vec<(usize, f32, f32, bool)>>,
     ) -> bool {
         let me = &self.cars[i].state;
-        parked_lane_clear(
-            self.parked.get(&lane).map(Vec::as_slice).unwrap_or(&[]),
-            s,
-            me.rear + 1.0,
-            me.front + 2.0 + me.speed * 1.5,
-            self.cars[i].half_width,
-        ) && self.traffic_lets_in(i, lane, s, by_lane)
+        (self.omsi2_traffic
+            || parked_lane_clear(
+                self.parked.get(&lane).map(Vec::as_slice).unwrap_or(&[]),
+                s,
+                me.rear + 1.0,
+                me.front + 2.0 + me.speed * 1.5,
+                self.cars[i].half_width,
+            ))
+            && self.traffic_lets_in(i, lane, s, by_lane)
     }
 
     /// Does the traffic on `lane` let car `i` in at `s` (the gaps of `can_merge` without the
