@@ -1,4 +1,4 @@
-//! #3790: a pedestrian no step can free is deleted after two minutes of walking in place
+//! #3790: a pedestrian no step can free is deleted after 30 seconds of walking in place
 //! (a zebra whose kerb is too close, a bus standing over the crossing), while one that the
 //! crowd only held up for a moment goes on walking.
 
@@ -193,28 +193,28 @@ impl Stuck {
 }
 
 #[test]
-fn two_minutes_of_trampling_in_one_place_gets_a_pedestrian_deleted() {
+fn thirty_seconds_of_trampling_in_one_place_gets_a_pedestrian_deleted() {
     let mut s = Stuck::new();
-    // a minute and a half: trampling, but not yet deleted
-    for _ in 0..(90.0 / s.dt) as usize {
+    // twenty seconds: trampling, but not yet deleted
+    for _ in 0..(20.0 / s.dt) as usize {
         s.frame(0.0);
     }
     assert_eq!(s.sim.people.len(), 1);
     let walked = s.sim.people[0].stuck_total;
     assert!(
-        (walked - 90.0).abs() < 2.0,
+        (walked - 20.0).abs() < 2.0,
         "wanting to walk for {walked:.1} s"
     );
     // Collision assigns nonzero detour velocity, but actual progress is blocked by wall
     assert!(s.sim.people[0].vel.length() > 0.0);
 
-    // two minutes and a bit: normal update deletes them where they stand
-    for _ in 0..(35.0 / s.dt) as usize {
+    // thirty seconds and a bit: normal update deletes them where they stand
+    for _ in 0..(15.0 / s.dt) as usize {
         s.frame(0.0);
     }
     assert!(
         s.sim.people.is_empty(),
-        "deleted by normal update after two minutes"
+        "deleted by normal update after 30 seconds"
     );
 }
 
@@ -223,7 +223,7 @@ fn a_step_frees_a_pedestrian_the_crowd_only_held_up() {
     let mut s = Stuck::new();
     // A jam that moves in bursts - encountering an obstruction throughout the run,
     // accumulating stuck time, then taking a step that resets the counter, over and over:
-    // ten minutes in the crowd and never two minutes in one place.
+    // ten minutes in the crowd and never thirty seconds in one place.
     for _ in 0..150 {
         // Obstructed: counter rises
         for _ in 0..50 {

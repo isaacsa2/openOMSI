@@ -114,15 +114,15 @@ const graphics = {
         { type: 'select', key: 'render_scale', label: 'Render scale', options: [['auto', 'Auto'], ['1', '100%'], ['0.85', '85%'], ['0.75', '75%'], ['0.67', '67%'], ['0.5', '50%']], when: (s, p) => !temporalOn(s, p) },
         { type: 'select', key: 'anisotropy', label: 'Anisotropic', options: [['1', 'Off'], ['2', '2x'], ['4', '4x'], ['8', '8x'], ['16', '16x']] },
         // Vanilla starts as OMSI 2 draws it: sun shadows, ambient occlusion and detail grain off
-        { type: 'select', key: 'shadow_size', label: 'Shadow map', options: [['256', '256'], ['512', '512'], ['1024', '1024'], ['2048', '2048'], ['4096', '4096']], when: (s) => !!s.shadows },
+        { type: 'select', key: 'shadow_size', label: 'Shadow quality', options: [['256', 'Low (256)'], ['512', 'Low (512)'], ['1024', 'Medium (1024)'], ['2048', 'High (2048)'], ['4096', 'High (4096)']], when: (s) => !classic(s) && !!s.shadows },
         // (with Real-Time Ray Tracing the shadows, occlusion and reflections are traced; only the sun's shadows stay a choice)
         { type: 'toggle', key: 'ssao', label: 'Ambient occlusion', when: (s) => !classic(s) && !traced(s) },
-        { type: 'toggle', key: 'shadows', label: 'Sun shadows', help: "All graphics modes: the sun's shadows, drawn or ray-traced; independent of the quality preset" },
-        { type: 'select', key: 'shadow_casters', label: 'Shadows cast by', options: [['all', 'Every solid mesh'], ['omsi', '[shadow] meshes, as OMSI']], when: (s) => !!s.shadows },
-        { type: 'select', key: 'shadow_distance', label: 'Shadow distance', help: 'How far cars, trees and smaller things cast shadows: Normal 140 m, Far and Farthest up to 700 m (coarser there, and a little slower)', options: [['normal', 'Normal'], ['far', 'Far'], ['farthest', 'Farthest']], def: 'normal', when: (s) => !!s.shadows },
+        { type: 'toggle', key: 'shadows', label: 'Sun shadows', help: "Vanilla: enable the original OMSI shadow meshes. Vanilla+ and Enhanced: raster shadows. Ray tracing uses traced shadows with compatibility fallbacks." },
+        { type: 'select', key: 'shadow_casters', label: 'Shadows cast by', options: [['all', 'Every solid mesh'], ['omsi', '[shadow] meshes, as OMSI']], when: (s) => !classic(s) && !!s.shadows },
+        { type: 'select', key: 'shadow_distance', label: 'Shadow distance', help: 'How far cars, trees and smaller things cast shadows: Normal 140 m, Far and Farthest up to 700 m (coarser there, and a little slower)', options: [['normal', 'Normal'], ['far', 'Far'], ['farthest', 'Farthest']], def: 'normal', when: (s) => !classic(s) && !!s.shadows },
         { type: 'toggle', key: 'detail_textures', label: 'Detail texturing up close', when: (s) => !classic(s) },
         { type: 'toggle', key: 'ground_bump', label: 'Ground bump from texture', help: 'Enhanced: terrain with no normal map gets fine relief from its own texture, so a low sun catches the grit in soil and the blades in grass', def: false, when: enhanced },
-        { type: 'slider', key: 'brightness', label: 'Brightness', help: 'All graphics modes: how bright the world\'s light is, whatever the map and the weather; 100 % keeps the original look', min: 0, max: 1.5, step: 0.05, def: 1, format: pct, store: snap(0.05) },
+        { type: 'slider', key: 'brightness', label: 'Brightness', help: 'All graphics modes: how bright the world\'s light is, whatever the map and the weather; 100 % keeps the original look', min: 0, max: 2, step: 0.05, def: 1, format: pct, store: snap(0.05) },
         { type: 'slider', key: 'night_brightness', label: 'Night brightness', min: 0, max: 3, step: 0.25, def: 0, format: (v) => (v < 0.01 ? t('Off') : `+${v.toFixed(2)}`), store: snap(0.25), when: enhanced },
         { type: 'slider', key: 'nightmap_glow', label: 'Nightmap glow', help: 'Enhanced graphics: how strongly nightmap-lit surfaces glow and blur in the main view; 0 keeps the original look, not LED glow or light maps', min: 0, max: 4, step: 0.25, def: 0, format: (v) => (v < 0.01 ? t('Off') : v.toFixed(2)), store: snap(0.25), when: enhanced },
         { type: 'slider', key: 'led_glow', label: 'LED glow', min: 0, max: 15, step: 1, def: 6, format: (v) => (v < 0.5 ? t('Off') : String(Math.trunc(v))), store: round, when: enhanced },
@@ -352,7 +352,7 @@ const camera = {
   ],
 };
 
-const vol = (key, label, def, when, max = 1) => ({ type: 'slider', key, label, min: 0, max, step: 0.05, def, format: pct, store: r2, ...(when ? { when } : {}) });
+const vol = (key, label, def, when, max = 1) => ({ type: 'slider', key, label, min: 0, max, step: 0.01, def, format: pct, store: r2, ...(when ? { when } : {}) });
 
 const sound = {
   id: 'sound',
@@ -453,7 +453,6 @@ const gameplay = {
         { type: 'toggle', key: 'collision_vehicles', label: 'Collisions with vehicles' },
         { type: 'toggle', key: 'collision_objects', label: 'Collisions with objects (walls, poles)' },
         { type: 'toggle', key: 'collision_pedestrians', label: 'Collisions with people' },
-        { type: 'toggle', key: 'realistic_road_physics', label: 'Realistic road physics' },
         { type: 'toggle', key: 'realistic_damage', label: 'Realistic damage' },
         { type: 'toggle', key: 'use_real_time', label: 'Start at the real time' },
         { type: 'toggle', key: 'use_real_date', label: "Start on today's date" },

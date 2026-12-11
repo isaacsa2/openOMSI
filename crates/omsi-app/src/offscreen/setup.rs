@@ -52,6 +52,7 @@ impl<'a> Offscreen<'a> {
                     parse_time(&args.time),
                     // (the player is not there yet: no budget kept on the way)
                     &[],
+                    &mut None,
                 )
             });
             if let (Some(t), true) = (traffic.as_mut(), omsi_cfg::flags::OMSI_CHECK_TRIPS.is_set())
@@ -338,6 +339,7 @@ fn setup_weather_and_services(
         clouds: None,
         model,
         look: args.session_settings,
+        ..Default::default()
     };
     setup_sky(
         args,
@@ -415,7 +417,8 @@ fn new_traffic(
         t.set_lan_seed(seed);
     }
     if args.traffic > 0 {
-        t.precache_random(world, renderer, scene);
+        // (the player is not there yet: no budget kept on the way)
+        t.precache_random(world, renderer, scene, &[], &mut None);
     }
     Ok(Some(t))
 }

@@ -3,6 +3,9 @@
 
 use super::*;
 
+mod strut;
+use strut::omsi_strut;
+
 impl RigidBody {
     /// `hub_heights[a]`: unloaded hub height of axle `a` above the model origin; the tyre
     /// radius when the model does not say (see `VehicleType::wheel_geometry`).
@@ -106,6 +109,7 @@ impl RigidBody {
                     surface_mix: 1.0,
                     mu_scale: 1.0,
                     rough: 0.0,
+                    surface_flags: 0,
                 });
                 wheel_axle.push(ai);
             }
@@ -165,6 +169,7 @@ impl RigidBody {
             air_density: realism::air_density(20.0, 0.0),
             wind: Vec3::ZERO,
             wetness: 0.0,
+            ground: None,
             road_s: 0.0,
             realistic: realistic_default(),
             unloaded: None,
@@ -440,9 +445,24 @@ impl RigidBody {
             let coupled_wheels: usize = self.coupled.iter().map(|d| d.driven_wheels).sum();
             let driven =
                 (self.wheels.iter().filter(|w| w.driven).count() + coupled_wheels).max(1) as f32;
-            // the towed mass moves with the body along its length
             let body_fwd = rot.mul_vec3(Vec3::Y);
             let towed: f32 = self.coupled.iter().map(|d| d.mass).sum();
+            // The towed mass moves with the body along its way, the way the body goes: what
+            // pushes the train along that way moves all of it, what pushes the body across
+            // its way the body alone (OMSI's rear section is a body of its own that the joint
+            // drags along). Taken along the body's length instead, the pull of a bend
+            // - across the way, but not across the body, whose origin runs a little outwards
+            // of its nose in a bend - came apart into a share that moved the body alone and
+            // one along it that moved the whole train: the bend pushed the train on, and an
+            // articulated bus rolling free through a bend at 8 m/s came out at 8.8 (the front
+            // section alone slows to 6.2 on its tyres). At a standstill, along its length.
+            let train_axis = {
+                let v = self.velocity;
+                let speed = v.length();
+                let way = if v.dot(body_fwd) < 0.0 { -v } else { v } / speed.max(1e-6);
+                let k = ((speed - 0.3) / 0.4).clamp(0.0, 1.0);
+                (body_fwd * (1.0 - k) + way * k).normalize_or(body_fwd)
+            };
             let n_wheels = self.wheels.len().max(1) as f32;
             // tyre plane (forward turned by the wheel's steering angle), the hub with the
             // spring unloaded and where it is now
@@ -664,7 +684,7 @@ impl RigidBody {
                 });
             }
             // The coupled parts, each a tyre at the joint that pushes and brakes along the
-            // body's axis and takes no side force.
+            // body's axis, and the push across that swinging the part round hands on.
             let fwd_flat = Vec3::new(body_fwd.x, body_fwd.y, 0.0).normalize_or(Vec3::Y);
             let (cog, friction, velocity) = (self.cog, self.friction, self.velocity);
             for d in &mut self.coupled {
@@ -682,7 +702,8 @@ impl RigidBody {
                     r: r_world,
                     fwd: body_fwd,
                     right: Vec3::ZERO,
-                    base: body_fwd * (-9.81 * d.mass * body_fwd.z) - Vec3::Z * d.joint_load,
+                    base: body_fwd * (-9.81 * d.mass * body_fwd.z) - Vec3::Z * d.joint_load
+                        + Vec3::new(d.side.x, d.side.y, 0.0),
                     drive: drive * share,
                     brake: d.brake.max(0.0) * share,
                     grip: d.load,
@@ -779,12 +800,13 @@ impl RigidBody {
                     / self.wheels.len().max(1) as f32;
                 torque.x += long_sum * r;
             }
-            (force, torque) =
-                self.hold_across(&contacts, &longs, force, torque, rot, body_fwd, towed, h);
+            (force, torque) = self.hold_across(
+                &contacts, &longs, force, torque, rot, body_fwd, train_axis, towed, h,
+            );
             // integrate
-            let along = force.dot(body_fwd);
-            let acc =
-                (force - body_fwd * along) / self.mass + body_fwd * (along / (self.mass + towed));
+            let along = force.dot(train_axis);
+            let acc = (force - train_axis * along) / self.mass
+                + train_axis * (along / (self.mass + towed));
             accel_sum += rot.inverse().mul_vec3(acc - Vec3::new(0.0, 0.0, -9.81));
             self.velocity += acc * h;
             self.position += (self.velocity * h).as_dvec3();
@@ -831,7 +853,20 @@ impl RigidBody {
                 (w.surface_was, w.surface_now, w.surface_mix) = (w.surface_now, w.surface, 0.0);
             }
             if !self.realistic {
-                (w.mu_scale, w.rough) = (1.0, 0.0);
+                // OMSI's grip for the surface under the tyre, as a share of `friction`
+                // (the body's own, which the coupled parts roll on)
+                w.mu_scale = match &self.ground {
+                    Some(g) if self.friction > 1e-3 => {
+                        let byte = w.surface_now.wrapping_add(w.surface_flags);
+                        crate::vehicle::weather::omsi_tyre_mu(
+                            byte,
+                            crate::vehicle::weather::NO_PUDDLE,
+                            g,
+                        ) / self.friction
+                    }
+                    _ => 1.0,
+                };
+                w.rough = 0.0;
                 continue;
             }
             w.mu_scale = realism::grip_scale(w.surface_now, self.wetness);
@@ -1017,6 +1052,7 @@ impl RigidBody {
         mut torque: Vec3,
         rot: Quat,
         body_fwd: Vec3,
+        train_axis: Vec3,
         towed: f32,
         h: f32,
     ) -> (Vec3, Vec3) {
@@ -1032,10 +1068,9 @@ impl RigidBody {
             return self.slip_across(contacts, longs, force, torque, rot, h);
         }
         let (m, mt) = (self.mass, self.mass + towed);
-        let lin =
-            |p: Vec3| (p - body_fwd * p.dot(body_fwd)) / m + body_fwd * (p.dot(body_fwd) / mt);
-        let along = force.dot(body_fwd);
-        let mut v = self.velocity + ((force - body_fwd * along) / m + body_fwd * (along / mt)) * h;
+        let ax = train_axis;
+        let lin = |p: Vec3| (p - ax * p.dot(ax)) / m + ax * (p.dot(ax) / mt);
+        let mut v = self.velocity + lin(force) * h;
         let mut w =
             self.omega + (torque - self.omega.cross(self.inertia * self.omega)) / self.inertia * h;
         let lat: Vec<usize> = (0..contacts.len())
@@ -1163,6 +1198,19 @@ impl RigidBody {
             };
             let v_pt = self.velocity + omega_world.cross(c.r);
             let (v_lat, v_lng) = (v_pt.dot(c.right), v_pt.dot(c.fwd));
+            if self.wheels[i].slipping {
+                // a sliding wheel rubs against the way it slides (see `tyre::sliding`)
+                let w = &mut self.wheels[i];
+                w.lat_defl = 0.0;
+                let before = longs.get(k).copied().unwrap_or(0.0);
+                let slide_long = w.spin * w.radius - v_lng;
+                let (along, across) = tyre::sliding(c.mu * c.grip, before, slide_long, v_lat);
+                // (the force along was handed on already: only the difference)
+                let f_world = c.fwd * (along - before) + c.right * across;
+                force += f_world;
+                torque += inv.mul_vec3(c.r).cross(inv.mul_vec3(f_world));
+                continue;
+            }
             let w = &mut self.wheels[i];
             // the tyre's stiffness across: Cα = tyre::CORNERING x load, less than in proportion to the
             // load (a tyre loaded far beyond what it was built for gives less per newton)
@@ -1381,90 +1429,4 @@ impl RigidBody {
         }
         impacts
     }
-}
-
-/// Omsi.exe's strut for one wheel (see `RigidBody::step_slice`): returns the tyre's force,
-/// its static part and the strut's force.
-#[allow(clippy::too_many_arguments)]
-fn omsi_strut(
-    w: &mut RigidWheel,
-    r: f32,
-    hub0: DVec3,
-    position: DVec3,
-    cog: Vec3,
-    body_cog: Vec3,
-    rot: Quat,
-    up: Vec3,
-    velocity: Vec3,
-    omega_world: Vec3,
-    h: f32,
-    probe: &dyn Fn(f64, f64, f64) -> GroundProbe,
-) -> (f32, f32, f32) {
-    // Omsi.exe's suspension (0x7e47aa..0x7e4de8): the body hangs straight on
-    // the ground point under each wheel. The spring pushes by how far the
-    // ground lies over the wheel's unloaded place, times `Axle_Springfactor`
-    // and `achse_feder`; below it the wheel is in the air, pushes nothing and
-    // the tyres stop holding (0x7e4b13). Pressed, the damper takes
-    // `achse_daempfer` times the body's upward speed where the strut acts
-    // (the roll rate at `achse_maxwidth` / 2, 0x7e4899), and the whole never
-    // passes `achse_maxforce` (0x7e4b71) - there is no wheel of its own mass,
-    // no tyre and no bump stop between the road and the body. (Those, with a
-    // tyre envelope smoothing the road, had the bus float over what it drove
-    // on: "like a boat on the sea".)
-    let k = w.spring * w.spring_factor.max(0.0);
-    let top = hub0.z + (CLIMB * r) as f64;
-    // (nothing under it: Omsi.exe's ground query looks from 3 m over the model
-    // origin's plane, 0x7a0985 - a wheel that sank through a face at a joint of
-    // two surfaces, or into a bridge deck, found nothing within reach, the
-    // spring let go and the bus fell through the world)
-    // The spring's point is where Omsi.exe puts it (0x7e47aa): on the model's
-    // origin plane (z = 0) under the wheel, and its height over the ground is
-    // measured straight up. Measured from the hub less the `.bus` file's tyre
-    // radius instead, a mod whose tyre mesh is larger than that radius stood
-    // with its wheels drawn sunk a few centimetres into the road.
-    let plane0 = position
-        + rot
-            .mul_vec3(Vec3::new(w.attach.x, w.attach.y, 0.0) - cog)
-            .as_dvec3();
-    let under = probe(plane0.x, plane0.y, top)
-        .below
-        .or_else(|| probe(plane0.x, plane0.y, plane0.z + 3.0).below);
-    // (the road's own unevenness lifts the ground under the tyre; the ground itself stays
-    // what it is for everything that asks where it lies)
-    let t = under.map(|g| (g - plane0.z) as f32 + w.rough);
-    if let Some(g) = under {
-        w.ground_z = g;
-        w.ground_seen = true;
-    }
-    let r_out = rot.mul_vec3(w.attach - body_cog + Vec3::new(w.lever, 0.0, 0.0));
-    let v_up = (velocity + omega_world.cross(r_out)).dot(up);
-    let mut n = 0.0f32;
-    if let Some(t) = t {
-        // (a coil strut is this and nothing else: `Strut::spring` is `k * t` for it)
-        if w.strut.kind == omsi_vehicle::vehicle::SuspensionKind::Air && k > 1.0 {
-            w.strut
-                .level(k, t, w.rest_load / k, h, w.rest_load.max(1.0));
-        }
-        let spring = w.strut.spring(k, t);
-        if spring >= 0.0 {
-            n = (spring - w.strut.damping(w.damper, v_up)).min(w.max_force);
-        }
-    }
-    let travel = t.unwrap_or(-DROOP);
-    let full = if k > 1.0 { w.max_force / k } else { BUMP };
-    w.compression_rate = if w.touch.is_some() {
-        (travel.clamp(-DROOP, full) - w.compression) / h
-    } else {
-        0.0
-    };
-    w.compression = travel.clamp(-DROOP, full);
-    w.touch = t;
-    let on = t.is_some_and(|t| k * t >= 0.0);
-    w.on_ground = on;
-    w.load = n.max(0.0);
-    (
-        if on { n.max(0.0) } else { 0.0 },
-        if on { n.max(0.0) } else { 0.0 },
-        n,
-    )
 }

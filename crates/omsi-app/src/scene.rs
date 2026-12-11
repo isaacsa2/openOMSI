@@ -3,5 +3,4 @@
 
 pub(crate) use omsi_scene::*;
 // (the vehicles' per-frame view sync lives in `view_sync`; at its old paths here)
-pub(crate) use crate::view_sync::vehicle::*;
 pub(crate) use crate::view_sync::vehicle_damage::*;

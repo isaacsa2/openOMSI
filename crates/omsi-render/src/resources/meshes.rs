@@ -23,6 +23,10 @@ pub struct GpuMesh {
     pub ranges: Vec<(u32, u32, u32)>,
     pub bounds_center: Vec3,
     pub bounds_radius: f32,
+    /// Local box half-extents for tighter optional vehicle frustum rejection.
+    pub(crate) bounds_half_extents: Vec3,
+    /// A bounded set of actual large triangles, only for the opt-in cabin occlusion experiment.
+    pub(crate) cabin_occluders: Vec<(u32, [Vec3; 3])>,
     /// Back faces are culled (a content mesh, see `MeshData::one_sided`).
     pub one_sided: bool,
     /// Source asset for the optional draw-cost audit.
@@ -307,6 +311,10 @@ impl MeshPage {
         let flats = crate::scene::overlay::mesh_flats(data);
         let duplicate_surface_slots = crate::scene::overlay::duplicate_support_slots(data, &flats);
         let (center, radius) = mesh_bounds(data);
+        let mut half_extents = Vec3::ZERO;
+        for &p in &data.positions {
+            half_extents = half_extents.max((p - center).abs());
+        }
         GpuMesh {
             vertex_buf: self.vertex.clone(),
             index_buf: self.index.clone(),
@@ -321,6 +329,8 @@ impl MeshPage {
             ranges: data.ranges.clone(),
             bounds_center: center,
             bounds_radius: radius,
+            bounds_half_extents: half_extents,
+            cabin_occluders: cabin_occluders(data),
             one_sided: data.one_sided,
             source: None,
             flats,
@@ -346,6 +356,8 @@ impl GpuMesh {
             ranges: Vec::new(),
             bounds_center: Vec3::ZERO,
             bounds_radius: 0.0,
+            bounds_half_extents: Vec3::ZERO,
+            cabin_occluders: Vec::new(),
             one_sided: false,
             duplicate_surface_slots: Vec::new(),
             source: None,
@@ -378,6 +390,45 @@ pub(crate) fn mesh_page_bytes(data: &MeshData) -> (u64, u64) {
         (v * std::mem::size_of::<Vertex>()) as u64,
         (data.indices.len() * 4) as u64,
     )
+}
+
+/// Retain a few real, large triangles instead of filling a mesh's bounding
+/// rectangle (which would falsely occlude through windows and holes).
+fn cabin_occluders(data: &MeshData) -> Vec<(u32, [Vec3; 3])> {
+    if !omsi_cfg::flags::OMSI_CABIN_OCCLUSION.is_set() {
+        return Vec::new();
+    }
+    let mut best: Vec<(f32, u32, [Vec3; 3])> = Vec::new();
+    for &(start, count, slot) in &data.ranges {
+        let Some(end) = start.checked_add(count) else {
+            continue;
+        };
+        let Some(indices) = data.indices.get(start as usize..end as usize) else {
+            continue;
+        };
+        for tri in indices.chunks_exact(3) {
+            let Some(&a) = data.positions.get(tri[0] as usize) else {
+                continue;
+            };
+            let Some(&b) = data.positions.get(tri[1] as usize) else {
+                continue;
+            };
+            let Some(&c) = data.positions.get(tri[2] as usize) else {
+                continue;
+            };
+            let area = (b - a).cross(c - a).length_squared();
+            if !area.is_finite() || area < 0.01 {
+                continue;
+            }
+            if best.len() == 4 && area <= best[3].0 {
+                continue;
+            }
+            best.push((area, slot, [a, b, c]));
+            best.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+            best.truncate(4);
+        }
+    }
+    best.into_iter().map(|(_, slot, tri)| (slot, tri)).collect()
 }
 
 pub(crate) fn mesh_bounds(data: &MeshData) -> (Vec3, f32) {
@@ -512,6 +563,7 @@ impl Renderer {
             return;
         }
         m.pose = m.pose.wrapping_add(1);
+        m.cabin_occluders.clear();
         let had_depth_planes = m.depth_normals.iter().any(|normal| *normal != Vec3::ZERO);
         m.depth_normals.clear();
         {
@@ -529,7 +581,8 @@ impl Renderer {
         }
         if !positions.is_empty() {
             m.bounds_center = (lo + hi) * 0.5;
-            m.bounds_radius = (hi - m.bounds_center).length();
+            m.bounds_half_extents = (hi - m.bounds_center).abs();
+            m.bounds_radius = m.bounds_half_extents.length();
             Self::mesh_bounds_changed(scene, id);
         }
         if had_depth_planes && !scene.dirty {
