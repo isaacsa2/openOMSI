@@ -1,6 +1,23 @@
 use super::Settings;
 
 #[test]
+fn omsi2_traffic_is_opt_in_and_round_trips() {
+    assert!(!Settings::default().ai_omsi2_traffic);
+    for enabled in [false, true] {
+        let mut launcher = omsi_launcher_lib::settings_from_text(None);
+        launcher["ai_omsi2_traffic"] = serde_json::json!(enabled);
+        let saved = omsi_launcher_lib::settings_to_text(&launcher, None);
+        let game = Settings::from_text(&saved);
+        assert_eq!(game.ai_omsi2_traffic, enabled);
+        assert_eq!(Settings::from_text(&game.to_text()).ai_omsi2_traffic, enabled);
+        assert_eq!(
+            omsi_launcher_lib::settings_from_text(Some(&saved))["ai_omsi2_traffic"],
+            enabled
+        );
+    }
+}
+
+#[test]
 fn selected_frame_limit_round_trips_into_game_settings() {
     let mut ui = omsi_launcher_lib::settings_from_text(None);
     ui["max_fps"] = serde_json::json!(30);

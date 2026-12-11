@@ -564,6 +564,7 @@ the people stay the content's own.
 | AI horn patience (`ai_honk_factor`) | 25–400 % | 100 % |
 | Timetable vehicles (`ai_max_scheduled`) | All, or at most 10, 25, 50 | All |
 | Parked cars (`ai_max_parked`) | None, Every space, at most 35, 100, 250 | Every space |
+| OMSI 2 traffic compatibility (`ai_omsi2_traffic`) | Follow map paths, ignore parked scenery cars and people outside authored crossings, and disable optional passing. Traffic lights, crossing priority and required lane changes remain active. Applies on map load. | off |
 | People at once (`ai_max_humans`) | 50 to 1000 | 200 |
 | Timetable buses ahead of time wait only at timed stops (`ai_wait_timed_stops_only`) | off: an early bus waits at every stop, as in OMSI | off |
 

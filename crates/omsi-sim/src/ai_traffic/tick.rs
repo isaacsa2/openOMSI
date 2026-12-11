@@ -800,6 +800,10 @@ impl TrafficSim {
         mut lead: LeadOf,
         by_lane: &ByLane,
     ) -> (LeadOf, bool, Option<Obb>, Option<f32>) {
+        if self.omsi2_traffic {
+            self.cars[i].squeeze = None;
+            return (lead, false, None, None);
+        }
         // parked cars: stop behind one in the middle of the lane, swerve round one at
         // the kerb (a parked car eats the right half of the lane; the passing car
         // moves left by what is missing, and back once it is past)

@@ -1130,6 +1130,15 @@ fn a_crossing_problem_holds_the_crossing_path_while_the_lane_is_taken() {
 
 #[test]
 fn somebody_on_the_crossing_holds_the_car() {
+    crossing_holds_car(false);
+}
+
+#[test]
+fn omsi2_traffic_still_yields_at_authored_crossings() {
+    crossing_holds_car(true);
+}
+
+fn crossing_holds_car(omsi2_traffic: bool) {
     let f = Fixture::new();
     let mut net = crossroads(150.0);
     // a footpath of the junction object across the northbound path, 4 m past the middle
@@ -1153,6 +1162,7 @@ fn somebody_on_the_crossing_holds_the_car() {
         t.net.walks[4].iter().any(|w| w.0 == walk),
         "the footpath crosses the path"
     );
+    t.omsi2_traffic = omsi2_traffic;
     t.walkers = vec![(walk, 11.75)];
     let me = car(&mut t, &f, 0, 100.0, 0xd1, 8.0);
     ticks(&mut t, 15.0);

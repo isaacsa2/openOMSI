@@ -61,7 +61,8 @@ impl TrafficSim {
     /// timetable bus ignores the people waiting at the kerb for it unless they stand well
     /// inside its path (it pulls up right beside them).
     pub fn people_stop(&self, i: usize, way: &[(usize, f32)]) -> Option<(f32, DVec2)> {
-        if self.people.is_empty() {
+        // Authored road/footpath conflicts are still handled by junction_stop.
+        if self.omsi2_traffic || self.people.is_empty() {
             return None;
         }
         let car = &self.cars[i];
