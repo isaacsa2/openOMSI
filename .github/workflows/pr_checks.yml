@@ -93,6 +93,16 @@ jobs:
           fi
           bash scripts/arch-guard-test.sh
 
+      # The per-stage CPU/GPU gates of scripts/compare-performance.py, when the script changes.
+      - name: Performance comparison tests
+        if: ${{ !cancelled() }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- scripts/compare-performance.py scripts/compare-performance-test.sh; then
+            echo "The performance comparison is not changed."
+            exit 0
+          fi
+          bash scripts/compare-performance-test.sh
+
       - name: Drive page layouts
         if: ${{ !cancelled() }}
         run: |
