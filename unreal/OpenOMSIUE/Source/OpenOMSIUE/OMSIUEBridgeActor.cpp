@@ -192,8 +192,8 @@ bool AOMSIUEBridgeActor::LoadTile(const FString& Path)
         {
             FVector3d P, N;
             if (!(*Positions)[I].IsValid() || !(*NormalsJson)[I].IsValid() ||
-                !ReadTriplet(*(*Positions)[I]->AsArray(), P) ||
-                !ReadTriplet(*(*NormalsJson)[I]->AsArray(), N))
+                !ReadTriplet((*Positions)[I]->AsArray(), P) ||
+                !ReadTriplet((*NormalsJson)[I]->AsArray(), N))
             {
                 bValid = false;
                 break;
