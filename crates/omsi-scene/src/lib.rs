@@ -48,6 +48,8 @@ pub mod threads;
 pub mod trolley_derive;
 pub mod trolley_view;
 pub mod wheel_surface;
+pub mod vehicle_view_sync;
+pub use vehicle_view_sync::*;
 pub mod window_wipers;
 
 mod batching;

@@ -4,7 +4,7 @@
 //! and the coupled parts of both alike. The renders themselves are made in `scene`
 //! (`World::add_vehicle*`); the vehicle's damage is in `vehicle_damage`.
 
-use crate::scene::*;
+use crate::*;
 use glam::{DVec3, Mat4};
 use omsi_render::{Renderer, Scene};
 use omsi_texture::Image;
@@ -144,7 +144,7 @@ fn upload_script_texture(
 /// Resolve a vehicle `[matl_freetex]` name. OMSI add-ons often write paths such as
 /// `..\\Texture\\mb_pmon\\warning.bmp`: if the normal lookup misses, retry the part
 /// below the `Texture` component against the vehicle's texture search directories.
-pub(crate) fn find_vehicle_freetex(name: &str, dirs: &[&Path]) -> Option<PathBuf> {
+pub fn find_vehicle_freetex(name: &str, dirs: &[&Path]) -> Option<PathBuf> {
     if let Some(path) = omsi_texture::find_texture(name, dirs) {
         return Some(path);
     }
@@ -199,7 +199,7 @@ fn freetex_key_is(key: Option<&str>, name: &str, mask: Option<u32>) -> bool {
 
 /// What a vehicle's materials and lamps are switched by: its variables by name. The player's
 /// vehicle is read in place; an AI car through its copy in the frame's snapshot ([`CarVars`]).
-pub(crate) trait LookVars {
+pub trait LookVars {
     fn var(&self, name: &str) -> Option<f32>;
     /// String variable `name`, trimmed ("" if there is none).
     fn str_var(&self, name: &str) -> &str;
@@ -243,11 +243,11 @@ impl LookVars for PartVars<'_> {
 
 /// An AI car's variables as the snapshot has them (`omsi_sim::view_events::CarLooks`), with
 /// the string variables the view keeps of it (`CarRender::strs`).
-pub(crate) struct CarVars<'a> {
-    pub(crate) ty: &'a omsi_sim::VehicleType,
-    pub(crate) index: &'a hashbrown::HashMap<String, omsi_script::VarId>,
-    pub(crate) vars: &'a [f32],
-    pub(crate) strs: &'a [String],
+pub struct CarVars<'a> {
+    pub ty: &'a omsi_sim::VehicleType,
+    pub index: &'a hashbrown::HashMap<String, omsi_script::VarId>,
+    pub vars: &'a [f32],
+    pub strs: &'a [String],
 }
 
 impl LookVars for CarVars<'_> {
@@ -267,7 +267,7 @@ impl LookVars for CarVars<'_> {
 
 /// Whether `[interiorlight]` `li` of `ty` is on: OMSI enables the lamp when its variable is
 /// 0.5 or more, there is no dimming.
-pub(crate) fn interior_lamp_on(
+pub fn interior_lamp_on(
     ty: &omsi_sim::VehicleType,
     li: usize,
     var: impl Fn(&str) -> Option<f32>,
@@ -282,7 +282,7 @@ pub(crate) fn interior_lamp_on(
         >= 0.5
 }
 
-pub(crate) fn sync_materials(
+pub fn sync_materials(
     renderer: &Renderer,
     scene: &mut Scene,
     vehicle: &impl LookVars,
@@ -454,7 +454,7 @@ pub(crate) fn sync_materials(
 /// (the LiAZ 5292 has 32 lamps; only the first eight were drawn, and its saloon stayed dark).
 /// The seats' sets (`PassPos::illumination`, the lamps that light a person sitting there)
 /// get theirs too: see [`VehicleRender::seat_lamps`].
-pub(crate) fn sync_interior_lamps(
+pub fn sync_interior_lamps(
     renderer: &Renderer,
     scene: &mut Scene,
     ty: &omsi_sim::VehicleType,
