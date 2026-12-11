@@ -8,6 +8,7 @@ class UCameraComponent;
 class USceneComponent;
 class UProceduralMeshComponent;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UTexture2D;
 class FJsonObject;
 
@@ -30,6 +31,11 @@ private:
     TArray<TObjectPtr<UProceduralMeshComponent>> Geometry;
     UPROPERTY()
     TMap<FString, TObjectPtr<UTexture2D>> TextureCache;
+    // Same OMSI diffuse file across map objects must share a material instance.
+    UPROPERTY()
+    TMap<FString, TObjectPtr<UMaterialInstanceDynamic>> MaterialCache;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> BaseMaterial;
 
     FSocket* BridgeSocket = nullptr;
     uint64 LastSequence = 0;

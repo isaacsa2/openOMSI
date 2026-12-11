@@ -53,7 +53,7 @@ fn position_m(value: glam::DVec3) -> Option<[f64; 3]> {
 fn bridge() -> Option<&'static Bridge> {
     BRIDGE
         .get_or_init(|| {
-            if std::env::var("OMSI_UNREAL_BRIDGE").ok().as_deref() != Some("1") {
+            if omsi_cfg::flags::OMSI_UNREAL_BRIDGE.var() != Some("1") {
                 return None;
             }
             let socket = UdpSocket::bind("127.0.0.1:0").ok()?;

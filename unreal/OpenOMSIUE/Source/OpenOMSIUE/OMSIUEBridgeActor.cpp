@@ -87,6 +87,11 @@ AOMSIUEBridgeActor::AOMSIUEBridgeActor()
 void AOMSIUEBridgeActor::BeginPlay()
 {
     Super::BeginPlay();
+    BaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_OMSITexture.M_OMSITexture"));
+    if (!BaseMaterial)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("OMSIUE: missing /Game/Materials/M_OMSITexture; run create_material.py in Unreal Editor"));
+    }
     FString Directory;
     if (FParse::Value(FCommandLine::Get(), TEXT("OMSIExport="), Directory))
     {
@@ -234,10 +239,11 @@ bool AOMSIUEBridgeActor::LoadTile(const FString& Path)
         }
         UProceduralMeshComponent* Component = NewObject<UProceduralMeshComponent>(this);
         Component->SetupAttachment(SceneRoot);
-        Component->RegisterComponent();
+        // Build the section before registering the component to avoid extra render-proxy rebuilds.
         Component->SetWorldLocation(TilePosition);
         Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Component->CreateMeshSection(0, Vertices, Triangles, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+        Component->RegisterComponent();
 
         FString TextureFile;
         if (Part->TryGetStringField(TEXT("texture"), TextureFile) &&
@@ -245,18 +251,21 @@ bool AOMSIUEBridgeActor::LoadTile(const FString& Path)
             TextureFile.EndsWith(TEXT(".png")) &&
             !TextureFile.Contains(TEXT("..")))
         {
-            if (UTexture2D* Texture = LoadTexture(FPaths::Combine(ExportDirectory, TextureFile)))
+            if (TObjectPtr<UMaterialInstanceDynamic>* Cached = MaterialCache.Find(TextureFile))
             {
-                UMaterialInterface* Parent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_OMSITexture.M_OMSITexture"));
-                if (Parent)
+                Component->SetMaterial(0, Cached->Get());
+            }
+            else if (BaseMaterial)
+            {
+                if (UTexture2D* Texture = LoadTexture(FPaths::Combine(ExportDirectory, TextureFile)))
                 {
-                    UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, Component);
-                    Material->SetTextureParameterValue(TEXT("OMSI_Diffuse"), Texture);
-                    Component->SetMaterial(0, Material);
-                }
-                else
-                {
-                    UE_LOG(LogTemp, Error, TEXT("OMSIUE: missing /Game/Materials/M_OMSITexture; run create_material.py in the Unreal Editor"));
+                    UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(BaseMaterial.Get(), this);
+                    if (Material)
+                    {
+                        Material->SetTextureParameterValue(TEXT("OMSI_Diffuse"), Texture);
+                        MaterialCache.Add(TextureFile, Material);
+                        Component->SetMaterial(0, Material);
+                    }
                 }
             }
         }

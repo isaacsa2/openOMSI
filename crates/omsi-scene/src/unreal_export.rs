@@ -4,7 +4,7 @@
 
 use super::*;
 use anyhow::{Context, Result, bail};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 
 struct Batch {
@@ -74,7 +74,8 @@ fn append_used_vertices(
     if !normal_xf.is_finite() {
         return;
     }
-    let mut remap: BTreeMap<u32, u32> = BTreeMap::new();
+    // A hash table is faster for arbitrary mod meshes than a balanced tree per range.
+    let mut remap = HashMap::<u32, u32>::with_capacity(indices.len().min(mesh.positions.len()));
     let mut positions = Vec::new();
     let mut normals = Vec::new();
     let mut uv_out = Vec::new();

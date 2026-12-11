@@ -121,6 +121,7 @@ when the game closes or after `--exit-after`. `OMSI_BENCH` works on offscreen ru
 | `OMSI_PROFILE_GPU` | flag | Profile: wait for the GPU so its time shows as a stage of its own. |
 | `OMSI_PROFILE_JSON` | file | With `OMSI_PROFILE`: also write the session summary (after the 15 s warm-up) as JSON into this file. Compare runs with `scripts/compare-performance.py`. |
 | `OMSI_GPU_TEXTURES` | flag | Log every GPU texture the renderer makes (label, size, format, bytes): created, not net of frees. Sum them with `grep "gpu texture"`. |
+| `OMSI_NO_ADAPTIVE_GPU_TIMERS` | flag | Disable automatic GPU timing for the shadow budget (explicit profiling still works). |
 | `OMSI_GPU_TIMERS` | flag | Measure GPU time per pass with timestamp queries. |
 | `OMSI_GPU_TIMERS_RAW` | flag | With `OMSI_GPU_TIMERS`: the passes in the order the GPU finished them. |
 | `OMSI_GPU_TIMERS_SECTIONS` | flag | With `OMSI_GPU_TIMERS`: time Main Pass sections (may perturb GPU scheduling). |
@@ -173,6 +174,7 @@ LAN play and the services the game talks to. See [Playing together](MULTIPLAYER.
 
 | Variable | Values / default | What it does |
 | --- | --- | --- |
+| `OMSI_UNREAL_BRIDGE` | `1`; unset: off | Sends optional camera and player position telemetry on localhost UDP 47851 for the Unreal Engine 5 prototype. Does not transfer OMSI assets or replace the renderer. |
 | `OMSI_LAN_IP` | `a.b.c.d[,e.f.g.h]` | LAN addresses to offer first, when the detection gets them wrong. |
 | `OMSI_LAN_JOIN_TIMEOUT` | seconds; default: built-in | How long to wait when joining a LAN game. |
 | `OMSI_MOD_UPLOAD_KIB_PER_SEC` | KiB/s; default `1024`; `0` disables the limit | Aggregate encrypted mod-upload rate shared by all workers. Positive values are clamped to `64`–`1048576`; invalid values use the default. Read when the first mod frame is sent; restart to change it. Gameplay UDP uses a separate transport. |
