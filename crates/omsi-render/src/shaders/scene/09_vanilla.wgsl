@@ -221,7 +221,7 @@ fn shade_vanilla(in: FsIn, puddle_weight: ptr<function, f32>, eye: vec3<f32>) ->
     if (!unlit) {
         // D3D lights the material's diffuse colour with the sun, the light from above and the
         // lamps, and its ambient colour with the ambient light (C) and the headlight's ambient
-        // light. Omsi.exe makes every o3d slot's ambient white (0x7c62f8), so a white sign
+        // light. OMSI makes every o3d slot's ambient white, so a white sign
         // texture on a green material shows white in the shade, not green.
         let ambient_light = camera.ambient.xyz * ao + in.spot_ambient;
         let mat_light = material.color.rgb * (light - ambient_light) + material.ambient.rgb * ambient_light;
@@ -236,7 +236,7 @@ fn shade_vanilla(in: FsIn, puddle_weight: ptr<function, f32>, eye: vec3<f32>) ->
         // Convert the albedo once; choose the lighting before decoding the product.
         let encoded_albedo = srgb_encode(albedo);
         var encoded_lit: vec3<f32>;
-        // The vanilla picture: Omsi.exe's texture stages multiply the gamma-encoded texture by
+        // The vanilla picture: OMSI's texture stages multiply the gamma-encoded texture by
         // the vertex light (clamped at 1); here the texture is sampled linear and the target
         // encodes again, so multiplied here a light L showed as L^(1/2.2) - a night at 0.06
         // looked like 0.28, a late dusk (#300). So the product is made on the encoded texture
@@ -261,8 +261,8 @@ fn shade_vanilla(in: FsIn, puddle_weight: ptr<function, f32>, eye: vec3<f32>) ->
             }
             if (lm_only) {
                 // a road, a plate or a [LightMapMapping] object: the same tile light map, the
-                // same way as the ground beside it (Omsi.exe lights both from it alone - its
-                // `[maplight]`s only bake the map, 0x7903e0). Added after the texture in linear
+                // same way as the ground beside it (OMSI lights both from it alone - its
+                // `[maplight]`s only bake the map). Added after the texture in linear
                 // light instead, the pools that lay bright on the verges hardly showed on the
                 // asphalt between them: the street lamps lit everything but the road (#847).
                 let lm = srgb_encode(light_map_at(in.world));
@@ -270,12 +270,12 @@ fn shade_vanilla(in: FsIn, puddle_weight: ptr<function, f32>, eye: vec3<f32>) ->
             }
             encoded_lit = encoded_albedo * v;
         } else if (light_mapped) {
-            // [matl_lightmap], as Omsi.exe's texture stages have it (0x7fe4d3..0x7fe604): the
+            // [matl_lightmap], as OMSI's texture stages have it: the
             // light map is laid onto the vertex light with D3DTOP_ADDSMOOTH (light + map x (1 -
             // light)) before the texture is multiplied in - a lit saloon glows at night and
             // hardly shows in daylight. The vertex light is D3D's: the material's emissive and
             // its colour times every light - the saloon lamps (`[interiorlight]`, D3D lights
-            // too, 0x5fa8f0) among them - clamped at 1. (Added once more after the map, the
+            // too) among them - clamped at 1. (Added once more after the map, the
             // saloon lamps lit a cabin twice over, flat white where the map was full; and the
             // material's colour took the map down with it.)
             let lm = srgb_encode(textureSampleBias(t_light, s_diffuse, buv, camera.lod.x).rgb) * clamp(in.params2.x, 0.0, 1.0);

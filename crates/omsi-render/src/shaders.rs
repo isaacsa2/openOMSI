@@ -443,6 +443,7 @@ mod tests {
     /// And the Low tier's compact sun-shadow compare, no raster sun lookup for a receiver
     /// whose traced ray is fully blocked, and the opt-in RT_SUN_ONLY constant (PR #436).
     /// And a roof hatch's drops moved by the airstream alone, not by their weight (#3490).
+    /// And the Vanilla shader's comments say what OMSI does without code addresses.
     /// (with Unix line ends: a Windows checkout may turn the parts' into CRLF, as it did the
     /// single files', and the 0.2.31 release's Windows test failed on that alone)
     #[test]
@@ -451,7 +452,7 @@ mod tests {
             super::SCENE.replace("\r\n", "\n"),
             super::ENHANCED.replace("\r\n", "\n"),
         );
-        assert_eq!((scene.len(), fnv1a(&scene)), (194068, 16952656900965882478));
+        assert_eq!((scene.len(), fnv1a(&scene)), (194000, 4547233646169688843));
         assert_eq!(
             (enhanced.len(), fnv1a(&enhanced)),
             (165083, 8877556297630971169)
