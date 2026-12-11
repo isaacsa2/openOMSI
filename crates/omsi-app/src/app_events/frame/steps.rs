@@ -785,6 +785,7 @@ pub(crate) fn dress_lighting(
     lighting.detail = settings.detail_textures;
     lighting.ground_bump = settings.ground_bump;
     lighting.windy_trees = settings.windy_trees();
+    lighting.stars_twinkle = settings.stars_twinkle;
     if !settings.rain_lights {
         lighting.rain_lights = 0.0;
     }
@@ -818,10 +819,13 @@ pub(crate) fn mirror_hud_sync(
     world: &World,
     p: &Player,
     mode: u8,
+    blinkers: bool,
 ) {
     hud.set_aspects(&world.mirror_aspect.lock());
     hud.set_glass(&world.mirror_glass.lock());
     hud.sync(p, mode);
+    // (with `mirror_hud_blinkers` only the panels of the side flashing, #3292)
+    hud.follow_blinkers(blinkers.then(|| omsi_lan::game::indicator(&p.vehicle)));
 }
 
 /// The mirror panels over the picture, in the interface's `viewport` (see

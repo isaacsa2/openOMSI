@@ -134,6 +134,14 @@ pub(super) fn toggle_set_more(
     bit: String,
 ) -> Option<(&'static str, String)> {
     match id {
+        "arrow_look_stays" => {
+            app.settings.arrow_look_stays = on;
+            Some(("arrow_look_stays", bit))
+        }
+        "mirror_hud_blinkers" => {
+            app.settings.mirror_hud_blinkers = on;
+            Some(("mirror_hud_blinkers", bit))
+        }
         "notes_tickets_right" => {
             app.settings.notes_tickets_right = on;
             Some(("notes_tickets_right", bit))
@@ -141,6 +149,10 @@ pub(super) fn toggle_set_more(
         "window_frost" => {
             app.settings.window_frost = on;
             Some(("window_frost", bit))
+        }
+        "stars_twinkle" => {
+            app.settings.stars_twinkle = on;
+            Some(("stars_twinkle", bit))
         }
         "hud_safe_area" => {
             app.settings.hud_safe_area = on;

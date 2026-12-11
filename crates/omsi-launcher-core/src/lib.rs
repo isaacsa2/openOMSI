@@ -798,6 +798,7 @@ fn inbox_entries(content: &Path) -> Vec<PathBuf> {
                 || name.eq_ignore_ascii_case(install::PLUGINS_HELD)
                 || name.eq_ignore_ascii_case(install::UNINSTALLED)
                 || name.eq_ignore_ascii_case(mods::DISABLED)
+                || name.eq_ignore_ascii_case(mods::replaced::REPLACED)
                 || name.eq_ignore_ascii_case("README.txt"))
                 && (p.is_dir()
                     || p.extension()
@@ -3646,10 +3647,12 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["time_format"] = json!("24h");
     // the trees' foliage bends and sways in the weather's wind
     v["windy_trees"] = json!(true);
+    v["stars_twinkle"] = json!(true);
     v["detailed_trees"] = json!(true);
     v["road_snow"] = json!(false); // opt-in; off preserves the weather's classic snow on roads
     v["procedural_dirt"] = json!(true); // Enhanced: road dirt where it lands, in place of the buses' own (#1386)
     v["sim_thread"] = json!(false); // (switched in the game's Display menu, saved through this writer)
+    v["mirror_hud_blinkers"] = json!(false);
     v["mirror_hud_every_frame"] = json!(false);
     v["mirror_shadows"] = json!(false);
     v["mirror_particles"] = json!(false);
@@ -3800,6 +3803,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["pad_deadzone"] = json!(0.08);
     v["pad_type"] = json!("auto");
     v["pad_buttons"] = json!(true);
+    v["arrow_look_stays"] = json!(false);
     v["arrows_switch_cams"] = json!(true);
     v["steer_look_response"] = json!(0.25);
     v["head_idle"] = json!(0.0);
@@ -4299,6 +4303,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             | "pad_steer_linear"
             | "pad_buttons"
             | "arrows_switch_cams"
+            | "arrow_look_stays"
             | "steer_look"
             | "head_tracking"
             | "head_tracking_invert_yaw"
@@ -4564,12 +4569,14 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             "sim_thread" => v[&k] = json!(b(val)),
             "mirror_hud" => v[&k] = json!(val.trim().parse::<u8>().map(|x| x.min(7)).unwrap_or(0)),
             "windy_trees"
+            | "stars_twinkle"
             | "rain_lights"
             | "window_frost"
             | "detailed_trees"
             | "road_snow"
             | "procedural_dirt"
             | "mirror_hud_every_frame"
+            | "mirror_hud_blinkers"
             | "mirror_shadows"
             | "mirror_particles"
             | "ai_wait_timed_stops_only"
@@ -5220,8 +5227,9 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         }
     ));
     text.push_str(&format!(
-        "arrows_switch_cams={}\n",
-        b("arrows_switch_cams", true)
+        "arrows_switch_cams={}\narrow_look_stays={}\n",
+        b("arrows_switch_cams", true),
+        b("arrow_look_stays", false)
     ));
     text.push_str(&format!("disable_plugins={}\n", b("disable_plugins", true)));
     // voice chat (the game clamps again when it reads them)
@@ -5394,23 +5402,22 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         f("perf_size", 1.0).clamp(0.6, 2.0)
     ));
     text.push_str(&format!("windy_trees={}\n", b("windy_trees", true)));
+    text.push_str(&format!("stars_twinkle={}\n", b("stars_twinkle", true)));
     text.push_str(&format!("rain_lights={}\n", b("rain_lights", true)));
     text.push_str(&format!("window_frost={}\n", b("window_frost", false)));
     text.push_str(&format!("detailed_trees={}\n", b("detailed_trees", true)));
     text.push_str(&format!("road_snow={}\n", b("road_snow", false)));
     text.push_str(&format!("procedural_dirt={}\n", b("procedural_dirt", true)));
     text.push_str(&format!(
-        "realistic_damage={}\n",
-        b("realistic_damage", true)
-    ));
-    text.push_str(&format!("sim_thread={}\n", b("sim_thread", false)));
-    text.push_str(&format!(
-        "rear_door_boarding={}\nmirror_hud_every_frame={}\n",
-        b("rear_door_boarding", false),
-        b("mirror_hud_every_frame", false)
+        "realistic_damage={}\nsim_thread={}\nrear_door_boarding={}\n",
+        b("realistic_damage", true),
+        b("sim_thread", false),
+        b("rear_door_boarding", false)
     ));
     text.push_str(&format!(
-        "mirror_shadows={}\nmirror_particles={}\n",
+        "mirror_hud_every_frame={}\nmirror_hud_blinkers={}\nmirror_shadows={}\nmirror_particles={}\n",
+        b("mirror_hud_every_frame", false),
+        b("mirror_hud_blinkers", false),
         b("mirror_shadows", false),
         b("mirror_particles", false)
     ));
