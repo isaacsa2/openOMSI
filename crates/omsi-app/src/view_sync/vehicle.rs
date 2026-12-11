@@ -651,7 +651,6 @@ fn private_textures_that_can_wait(
         .collect()
 }
 
-
 pub fn sync_vehicle_textures(
     renderer: &Renderer,
     scene: &mut Scene,
