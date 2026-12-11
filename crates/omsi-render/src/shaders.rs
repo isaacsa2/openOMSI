@@ -196,7 +196,8 @@ mod tests {
     /// Regression: one occlusion helper is required for valid DX12/Vulkan/GL shaders.
     #[test]
     fn scene_shader_defines_vehicle_occlusion_once() {
-        assert_eq!(super::SCENE.matches("fn own_vehicle_blocks_local(").count(), 1);
+        let declarations = super::SCENE.matches("fn own_vehicle_blocks_local(").count();
+        assert_eq!(declarations, 1);
     }
 
     /// A display's light map lifts it to its own colour (#2051); a roller blind's lamp is
