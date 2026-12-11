@@ -11,7 +11,7 @@ on:
   pull_request:
     paths-ignore: ["docs/**", "*.md"]
   push:
-    branches: [main]
+    branches: [main, integration/solar-metar-font-fallback]
     paths-ignore: ["docs/**", "*.md"]
   workflow_dispatch:
     # (a beta of one platform alone, to test a fix only that platform needs; a published
