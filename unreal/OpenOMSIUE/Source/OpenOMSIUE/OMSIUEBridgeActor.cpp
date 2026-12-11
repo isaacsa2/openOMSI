@@ -191,7 +191,9 @@ bool AOMSIUEBridgeActor::LoadTile(const FString& Path)
         for (int32 I = 0; I < Positions->Num(); ++I)
         {
             FVector3d P, N;
-            if (!(*Positions)[I].IsValid() || !(*NormalsJson)[I].IsValid() ||
+            if (!(*Positions)[I].IsValid() || !(*NormalsJson)[I].IsValid() || !(*UVJson)[I].IsValid() ||
+                (*Positions)[I]->Type != EJson::Array || (*NormalsJson)[I]->Type != EJson::Array ||
+                (*UVJson)[I]->Type != EJson::Array ||
                 !ReadTriplet((*Positions)[I]->AsArray(), P) ||
                 !ReadTriplet((*NormalsJson)[I]->AsArray(), N))
             {
@@ -273,7 +275,7 @@ UTexture2D* AOMSIUEBridgeActor::LoadTexture(const FString& Path)
     if (!Decoder.IsValid() || !Decoder->SetCompressed(Png.GetData(), Png.Num())) return nullptr;
     const int32 W = Decoder->GetWidth();
     const int32 H = Decoder->GetHeight();
-    if (W < 1 || H < 1 || W > 16384 || H > 16384) return nullptr;
+    if (W < 1 || H < 1 || W > 16384 || H > 16384 || int64(W) * int64(H) > 64 * 1024 * 1024) return nullptr;
     TArray64<uint8> Raw;
     if (!Decoder->GetRaw(ERGBFormat::BGRA, 8, Raw) || Raw.Num() != int64(W) * H * 4) return nullptr;
     UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8);
@@ -304,6 +306,13 @@ void AOMSIUEBridgeActor::ReadCameraPacket(const FString& JsonText)
         !ReadNumber(**Camera, TEXT("pitch_deg"), Pitch) ||
         !ReadNumber(**Camera, TEXT("roll_deg"), Roll) ||
         !ReadNumber(**Camera, TEXT("fov_deg"), Fov)) return;
+    double Sequence = 0;
+    if (!ReadNumber(*Root, TEXT("sequence"), Sequence) || Sequence < 0 ||
+        FMath::FloorToDouble(Sequence) != Sequence || Sequence >= 9007199254740992.0) return;
+    const uint64 CurrentSequence = static_cast<uint64>(Sequence);
+    if (bHaveSequence && CurrentSequence <= LastSequence) return;
+    LastSequence = CurrentSequence;
+    bHaveSequence = true;
     SceneCamera->SetWorldLocation(ToUE(Position));
     SceneCamera->SetWorldRotation(FRotator(Pitch, Yaw, Roll));
     SceneCamera->SetFieldOfView(FMath::Clamp(static_cast<float>(Fov), 30.0f, 130.0f));

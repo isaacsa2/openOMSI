@@ -55,6 +55,59 @@ impl ExportState {
     }
 }
 
+/// Copy only vertices referenced by this material range, not all vertices of the
+/// original object for every material: heavy OMSI add-on meshes used gigabytes otherwise.
+fn append_used_vertices(
+    batch: &mut Batch,
+    mesh: &MeshData,
+    xf: Mat4,
+    offset: glam::Vec3,
+    indices: &[u32],
+) {
+    if !xf.is_finite() || !offset.is_finite() {
+        return;
+    }
+    if indices.iter().any(|&i| i as usize >= mesh.positions.len()) {
+        return;
+    }
+    let normal_xf = xf.inverse().transpose();
+    if !normal_xf.is_finite() {
+        return;
+    }
+    let mut remap: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let mut uv_out = Vec::new();
+    for &source in indices {
+        if remap.contains_key(&source) {
+            continue;
+        }
+        let i = source as usize;
+        let pos = xf.transform_point3(mesh.positions[i]) + offset;
+        let normal = normal_xf
+            .transform_vector3(mesh.normals.get(i).copied().unwrap_or(glam::Vec3::Z))
+            .normalize_or_zero();
+        let uv = mesh.uvs.get(i).copied().unwrap_or_default();
+        if !pos.is_finite() || !normal.is_finite() || !uv.is_finite() {
+            return;
+        }
+        remap.insert(source, positions.len() as u32);
+        positions.push([pos.x, pos.y, pos.z]);
+        normals.push([normal.x, normal.y, normal.z]);
+        uv_out.push([uv.x, uv.y]);
+    }
+    let base = batch.positions.len();
+    if base > (i32::MAX as usize).saturating_sub(positions.len()) {
+        return;
+    }
+    batch
+        .triangles
+        .extend(indices.iter().map(|i| base as u32 + remap[i]));
+    batch.positions.extend(positions);
+    batch.normals.extend(normals);
+    batch.uv.extend(uv_out);
+}
+
 fn push_mesh(
     out: &mut BTreeMap<String, Batch>,
     mesh: &MeshData,
@@ -70,7 +123,6 @@ fn push_mesh(
     if mesh.positions.is_empty() {
         return;
     }
-    let normal_xf = xf.inverse().transpose();
     for &(first, count, slot) in &mesh.ranges {
         let end = (first as usize).saturating_add(count as usize);
         let Some(indices) = mesh.indices.get(first as usize..end) else {
@@ -93,38 +145,7 @@ fn push_mesh(
             uv: Vec::new(),
             triangles: Vec::new(),
         });
-        let base = batch.positions.len();
-        if base > (u32::MAX as usize).saturating_sub(mesh.positions.len()) {
-            continue;
-        }
-        let local: Vec<[f32; 3]> = mesh
-            .positions
-            .iter()
-            .map(|&p| {
-                let v = xf.transform_point3(p) + offset;
-                [v.x, v.y, v.z]
-            })
-            .collect();
-        if local.iter().flatten().any(|c| !c.is_finite()) {
-            continue;
-        }
-        // Only add vertices after checking that every triangle references valid vertices.
-        if indices.iter().any(|&i| i as usize >= local.len()) {
-            continue;
-        }
-        batch.positions.extend(local);
-        batch.normals.extend((0..mesh.positions.len()).map(|i| {
-            let v = mesh.normals.get(i).copied().unwrap_or(glam::Vec3::Z);
-            let n = normal_xf.transform_vector3(v).normalize_or_zero();
-            [n.x, n.y, n.z]
-        }));
-        batch.uv.extend((0..mesh.positions.len()).map(|i| {
-            let uv = mesh.uvs.get(i).copied().unwrap_or_default();
-            [uv.x, uv.y]
-        }));
-        batch
-            .triangles
-            .extend(indices.iter().map(|&i| i + base as u32));
+        append_used_vertices(batch, mesh, xf, offset, indices);
     }
 }
 
@@ -289,6 +310,39 @@ pub fn export_tiles(world: &World, tiles: &[(i32, i32, PathBuf)], output: &Path)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn range_export_copies_only_used_vertices_and_remaps_indices() {
+        let mesh = MeshData {
+            positions: vec![
+                glam::Vec3::new(10.0, 10.0, 10.0),
+                glam::Vec3::X,
+                glam::Vec3::Y,
+                glam::Vec3::Z,
+            ],
+            indices: vec![1, 2, 1],
+            ranges: vec![(0, 3, 0)],
+            ..Default::default()
+        };
+        let mut batch = Batch {
+            texture: None,
+            color: [1.0; 4],
+            alpha: 0,
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uv: Vec::new(),
+            triangles: Vec::new(),
+        };
+        append_used_vertices(
+            &mut batch,
+            &mesh,
+            Mat4::IDENTITY,
+            glam::Vec3::ZERO,
+            &mesh.indices,
+        );
+        assert_eq!(batch.positions.len(), 2);
+        assert_eq!(batch.triangles, vec![0, 1, 0]);
+    }
 
     #[test]
     fn invalid_mesh_range_is_not_exported() {

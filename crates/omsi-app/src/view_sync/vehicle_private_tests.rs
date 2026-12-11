@@ -1,5 +1,5 @@
 //! The batched private-texture rule against the rule for one texture at a time.
-use super::private_textures_that_can_wait;
+use super::private_texture_can_wait_with;
 use omsi_render::{AlphaMode, MaterialId, PbrMaps, Scene, TextureId};
 
 /// The rule one texture at a time, as it was first written: the reference.
@@ -165,7 +165,11 @@ fn one_pass_matches_the_rule_for_each_texture() {
             here.push(99_999);
         }
         let candidates: Vec<TextureId> = (0..6).map(|_| pick(&mut rng)).collect();
-        let mut batch = private_textures_that_can_wait(&scene, &here, &far, &own, &candidates);
+        let mut batch: Vec<TextureId> = candidates
+            .iter()
+            .copied()
+            .filter(|&tex| private_texture_can_wait_with(&scene, &here, &far, &own, tex))
+            .collect();
         batch.sort_unstable();
         let mut alone: Vec<TextureId> = candidates
             .iter()

@@ -32,6 +32,8 @@ private:
     TMap<FString, TObjectPtr<UTexture2D>> TextureCache;
 
     FSocket* BridgeSocket = nullptr;
+    uint64 LastSequence = 0;
+    bool bHaveSequence = false;
     FVector3d MapAnchorMeters = FVector3d::ZeroVector;
     bool bHaveAnchor = false;
     FString ExportDirectory;

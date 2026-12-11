@@ -555,6 +555,17 @@ fn private_texture_can_wait(
     render: &VehicleRender,
     tex: omsi_render::TextureId,
 ) -> bool {
+    private_texture_can_wait_with(scene, &render.instances, &render.far, &render.own_materials, tex)
+}
+
+/// Same rule with explicit ownership lists, shared by runtime and regression tests.
+fn private_texture_can_wait_with(
+    scene: &Scene,
+    instances: &[usize],
+    far: &[usize],
+    own_materials: &[omsi_render::MaterialId],
+    tex: omsi_render::TextureId,
+) -> bool {
     let uses_material = |&m: &usize| match scene.materials.get(m) {
         Some(mat) => mat.uses_texture(tex),
         None => true,
@@ -570,8 +581,8 @@ fn private_texture_can_wait(
         .pbr_maps
         .iter()
         .any(|(&id, maps)| id == tex || maps.normal == Some(tex) || maps.orm == Some(tex));
-    let visible_here = render.instances.iter().copied().any(uses);
-    let visible_far = render.far.iter().copied().any(uses);
+    let visible_here = instances.iter().copied().any(uses);
+    let visible_far = far.iter().copied().any(uses);
     let overlay = scene.overlays.iter().any(|(id, _)| *id == tex);
     if visible_here || visible_far || overlay || used_by_pbr {
         return false;
@@ -581,7 +592,7 @@ fn private_texture_can_wait(
     let mut owned = false;
     for (id, mat) in scene.materials.iter().enumerate() {
         if mat.uses_texture(tex) {
-            if !render.own_materials.contains(&id) {
+            if !own_materials.contains(&id) {
                 return false;
             }
             owned = true;
