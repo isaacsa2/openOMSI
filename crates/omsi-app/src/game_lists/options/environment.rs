@@ -116,11 +116,13 @@ pub(super) fn option_set_environment(
 pub(super) fn toggle_now_more(app: &App, id: &str) -> Option<bool> {
     let s = &app.settings;
     Some(match id {
+        "metar_sun_sync" => s.metar_sun_sync,
         "notes_tickets_right" => s.notes_tickets_right,
         "window_frost" => s.window_frost,
         "hud_safe_area" => s.hud_safe_area,
         "ground_bump" => s.ground_bump,
         "driving_motion_blur" => s.driving_motion_blur,
+        "thermal_guard" => s.thermal_guard,
         _ => return None,
     })
 }
@@ -134,6 +136,10 @@ pub(super) fn toggle_set_more(
     bit: String,
 ) -> Option<(&'static str, String)> {
     match id {
+        "metar_sun_sync" => {
+            app.settings.metar_sun_sync = on;
+            Some(("metar_sun_sync", bit))
+        }
         "notes_tickets_right" => {
             app.settings.notes_tickets_right = on;
             Some(("notes_tickets_right", bit))
@@ -154,6 +160,10 @@ pub(super) fn toggle_set_more(
             app.settings.driving_motion_blur = on;
             Some(("driving_motion_blur", bit))
         }
+        "thermal_guard" => {
+            app.settings.thermal_guard = on;
+            Some(("thermal_guard", bit))
+        }
         _ => None,
     }
 }
@@ -170,4 +180,26 @@ pub(super) fn option_now_more(app: &App, verb: &str) -> Option<f32> {
         "vol_radio" => s.vol_radio,
         _ => return None,
     })
+}
+
+pub(super) fn set_connection_percent(app: &mut App, value: f32) -> Option<(&'static str, String)> {
+    if !value.is_finite() {
+        return None;
+    }
+    app.settings.passenger_transfer_percent = value.round().clamp(0.0, 100.0);
+    if let Some(humans) = app.session.humans.as_mut() {
+        humans.transfer_percent = if app
+            .args
+            .passenger_connections_allowed(app.net.lan.is_some())
+            && app.settings.passenger_connections
+        {
+            app.settings.passenger_transfer_percent
+        } else {
+            0.0
+        };
+    }
+    Some((
+        "passenger_transfer_percent",
+        app.settings.passenger_transfer_percent.to_string(),
+    ))
 }

@@ -15,19 +15,24 @@ const SHADOW_BIAS_CLOSE: f32 = 0.025;
 // within the filter radius (acne), which a big constant bias used to hide. `lvp` is the
 // cascade's light matrix (orthographic, so the map from the world is affine).
 fn shadow_receiver_slope(lvp: mat4x4<f32>, n: vec3<f32>) -> vec2<f32> {
-    let a = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.9);
-    let t1 = normalize(cross(n, a));
-    let t2 = cross(n, t1);
-    let p1 = (lvp * vec4<f32>(t1, 0.0)).xyz;
-    let p2 = (lvp * vec4<f32>(t2, 0.0)).xyz;
-    // (uv = 0.5 x + 0.5, 0.5 - 0.5 y)
-    let d1 = vec3<f32>(p1.x * 0.5, -p1.y * 0.5, p1.z);
-    let d2 = vec3<f32>(p2.x * 0.5, -p2.y * 0.5, p2.z);
-    let det = d1.x * d2.y - d2.x * d1.y;
+    // Low uses the hardware's compact comparison filter, not the wide receiver plane.
+    if (camera.shadow.y >= 1.0 / 512.0) {
+        return vec2<f32>(0.0);
+    }
+    // For the orthographic light projection, the receiver plane can be
+    // solved directly from the matrix rows and its normal. By the scalar
+    // triple-product identity, the old tangent-basis determinant is
+    // dot(cross(u, v), n), because t1 x t2 = n. The two numerators follow
+    // the same identity. This avoids constructing and normalizing a
+    // tangent basis and projecting both tangents for each cascade lookup.
+    let u = vec3<f32>(lvp[0].x, lvp[1].x, lvp[2].x) * 0.5;
+    let v = vec3<f32>(lvp[0].y, lvp[1].y, lvp[2].y) * -0.5;
+    let z = vec3<f32>(lvp[0].z, lvp[1].z, lvp[2].z);
+    let det = dot(cross(u, v), n);
     if (abs(det) < 1e-12) {
         return vec2<f32>(0.0);
     }
-    let g = vec2<f32>(d1.z * d2.y - d2.z * d1.y, d1.x * d2.z - d2.x * d1.z) / det;
+    let g = vec2<f32>(dot(cross(z, v), n), dot(cross(u, z), n)) / det;
     // a surface seen edge-on by the sun: keep the slope finite (it is in shadow of itself
     // there anyway, by its normal)
     return clamp(g, vec2<f32>(-2.0), vec2<f32>(2.0));
@@ -77,6 +82,11 @@ fn shadow_tent_weights(t0: vec2<f32>, p: vec2<f32>, r: f32) -> vec4<f32> {
 
 fn shadow_tent_near(uv: vec2<f32>, size: f32, origin: vec2<f32>, z: f32, slope: vec2<f32>, widen: f32, bias: f32) -> f32 {
     let dims = vec2<f32>(2.0, 1.0) * shadow_map_size();
+    if (shadow_map_size() <= 512.0) {
+        // Stay inside this cascade's atlas rectangle, even along its edge.
+        let p = clamp(uv * size, vec2<f32>(0.5), vec2<f32>(size - 0.5));
+        return textureSampleCompareLevel(t_shadow, s_shadow, (origin + p) / dims, z - bias);
+    }
     let pl = shadow_tent_place(uv, size, widen);
     let k = max(1.0, floor(widen + 0.5));
     let r = SHADOW_TENT * k;
@@ -87,14 +97,22 @@ fn shadow_tent_near(uv: vec2<f32>, size: f32, origin: vec2<f32>, z: f32, slope: 
         let a = (origin + t0 + vec2<f32>(1.0)) / dims;
         let zr = z + dot(slope, (t0 + vec2<f32>(0.5) - pl.xy) / size) - bias;
         let w = shadow_tent_weights(t0, pl.xy, r);
-        sum = sum + dot(textureGatherCompare(t_shadow, s_shadow, a, zr), w);
-        wsum = wsum + w.x + w.y + w.z + w.w;
+        let weight = w.x + w.y + w.z + w.w;
+        if (weight > 0.0) {
+            sum = sum + dot(textureGatherCompare(t_shadow, s_shadow, a, zr), w);
+            wsum = wsum + weight;
+        }
     }
     return sum / max(wsum, 1e-6);
 }
 
 fn shadow_tent_far(uv: vec2<f32>, size: f32, z: f32, slope: vec2<f32>, widen: f32, bias: f32) -> f32 {
     let dims = vec2<f32>(shadow_map_size(), camera.lamp_atlas.z);
+    if (shadow_map_size() <= 512.0) {
+        // Do not let the comparison sample spill into the lamp tiles below.
+        let p = clamp(uv * size, vec2<f32>(0.5), vec2<f32>(size - 0.5));
+        return textureSampleCompareLevel(t_shadow_far, s_shadow, p / dims, z - bias);
+    }
     let pl = shadow_tent_place(uv, size, widen);
     let k = max(1.0, floor(widen + 0.5));
     let r = SHADOW_TENT * k;
@@ -105,8 +123,11 @@ fn shadow_tent_far(uv: vec2<f32>, size: f32, z: f32, slope: vec2<f32>, widen: f3
         let a = (t0 + vec2<f32>(1.0)) / dims;
         let zr = z + dot(slope, (t0 + vec2<f32>(0.5) - pl.xy) / size) - bias;
         let w = shadow_tent_weights(t0, pl.xy, r);
-        sum = sum + dot(textureGatherCompare(t_shadow_far, s_shadow, a, zr), w);
-        wsum = wsum + w.x + w.y + w.z + w.w;
+        let weight = w.x + w.y + w.z + w.w;
+        if (weight > 0.0) {
+            sum = sum + dot(textureGatherCompare(t_shadow_far, s_shadow, a, zr), w);
+            wsum = wsum + weight;
+        }
     }
     return sum / max(wsum, 1e-6);
 }
@@ -149,7 +170,10 @@ fn shadow_close(world: vec3<f32>, n: vec3<f32>, ndl: f32, thin: bool) -> vec2<f3
     if (edge >= 0.48 || lp.z < 0.0 || lp.z > 1.0) {
         return vec2<f32>(1.0, 0.0);
     }
-    let slope = select(shadow_receiver_slope(camera.light_view_proj_close, n), vec2<f32>(0.0), thin);
+    var slope = vec2<f32>(0.0);
+    if (!thin) {
+        slope = shadow_receiver_slope(camera.light_view_proj_close, n);
+    }
     return vec2<f32>(shadow_pcf_close(uv, lp.z, slope), w);
 }
 
@@ -187,7 +211,11 @@ fn sun_shadow(world_in: vec3<f32>, n: vec3<f32>, thin: bool) -> f32 {
     let near_uv = vec2<f32>(near_lp.x * 0.5 + 0.5, 0.5 - near_lp.y * 0.5);
     let inside = max(abs(near_uv.x - 0.5), abs(near_uv.y - 0.5));
     if (inside < 0.48 && near_lp.z >= 0.0 && near_lp.z <= 1.0) {
-        let nv = shadow_pcf_near(near_uv, near_lp.z, select(shadow_receiver_slope(camera.light_view_proj, n), vec2<f32>(0.0), thin), 1.0);
+        var slope = vec2<f32>(0.0);
+        if (!thin) {
+            slope = shadow_receiver_slope(camera.light_view_proj, n);
+        }
+        let nv = shadow_pcf_near(near_uv, near_lp.z, slope, 1.0);
         return mix(nv, close.x, close.y);
     }
     let lp = camera.light_view_proj_far * vec4<f32>(world + shadow_push_far(n, ndl), 1.0);
@@ -195,7 +223,11 @@ fn sun_shadow(world_in: vec3<f32>, n: vec3<f32>, thin: bool) -> f32 {
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || lp.z < 0.0 || lp.z > 1.0) {
         return 1.0;
     }
-    let sum = shadow_pcf_far(uv, lp.z, select(shadow_receiver_slope(camera.light_view_proj_far, n), vec2<f32>(0.0), thin), 1.0);
+    var slope = vec2<f32>(0.0);
+    if (!thin) {
+        slope = shadow_receiver_slope(camera.light_view_proj_far, n);
+    }
+    let sum = shadow_pcf_far(uv, lp.z, slope, 1.0);
     let edge = clamp((0.5 - max(abs(uv.x - 0.5), abs(uv.y - 0.5))) * 12.0, 0.0, 1.0);
     return mix(1.0, sum, edge);
 }

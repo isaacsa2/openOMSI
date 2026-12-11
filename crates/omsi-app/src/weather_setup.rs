@@ -9,8 +9,8 @@ pub(crate) use omsi_content::weather_choice::{
 };
 use omsi_weather::climate::ClimateStats;
 pub(crate) use omsi_weather::conditions::{
-    DryingAir, cloud_drift_at, cloud_drift_step, initial_wetness, precip_of, road_wetness,
-    street_condition,
+    DRYING_SECS, cloud_drift_at, cloud_drift_step, initial_wetness, precip_of, road_wetness,
+    snow_on_road, street_condition,
 };
 
 /// Weather from `--weather`, else the clear-sky default.
@@ -192,12 +192,15 @@ pub(crate) use omsi_weather::conditions::{CloudType, cloud_type};
 /// cloud layer is drawn by it while the weather names it.
 pub(crate) type SkyClouds = Option<(String, CloudType)>;
 
+pub(crate) mod metar_sun;
+
 /// What a scene's sky is drawn from besides the weather itself, kept by whoever owns the
 /// scene (the window's session, the offscreen run, the showroom's look) and handed to
 /// `weather_lighting`: the cloud type `setup_sky` set its textures up with, and the
 /// physical weather model when the weather is the model's (`load_weather_run`).
 #[derive(Default)]
 pub(crate) struct SkyState {
+    pub(crate) metar_sun: metar_sun::MetarSun,
     pub(crate) clouds: SkyClouds,
     pub(crate) model: Option<crate::weather_model::ModelRun>,
     /// The graphics' kind and whether clouds are wanted (see `startup::SessionSettings`).
@@ -535,13 +538,11 @@ pub(crate) fn weather_lighting(
     // Brightness is a graphics preference now, the same on every map and in every weather
     // (#2052). An old `br=` in a custom-weather string is still read and written for file
     // compatibility, but it no longer decides how the world is lit.
-    let k = brightness.clamp(0.0, 1.5);
-    lighting.sun_intensity *= k;
-    // (Enhanced: the automatic exposure takes the picture back up to the eye's level
-    // whatever the brightness, so there it only takes the sun away. The mirrors, drawn
-    // with the plain shading and graded by no exposure, went dark with the light instead -
-    // black at 0 % beside a window still in daylight, #1018.)
+    let k = brightness.clamp(0.0, 2.0);
+    lighting.brightness = k;
+    // Enhanced applies brightness after metering, so auto exposure cannot undo it.
     if !lighting.enhanced {
+        lighting.sun_intensity *= k;
         lighting.secondary *= k;
         lighting.ambient *= k;
         lighting.sky_color *= k;
@@ -608,6 +609,8 @@ pub(crate) fn apply_weather(
     v.host.precip_rate = omsi_weather::conditions::precip_strength(w);
     v.host.wind = crate::rain::weather_wind(w);
     v.host.street_cond = street_condition(w, wetness);
+    v.host.snow_on_road = snow_on_road(w);
+    v.host.standing_water = w.ground_wet[2];
     v.set_var("PrecipType", kind as f32);
     v.set_var("PrecipRate", rate);
     v.host.temperature = w.temp.0;

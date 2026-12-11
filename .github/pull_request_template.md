@@ -15,7 +15,7 @@
 
 ## Performance
 <!-- Required for a new feature: fill in the table. Same machine, map, bus, settings and place for the three columns; take the two releases from the Releases page.
-Frame times: run with OMSI_PROFILE=1 OMSI_PROFILE_JSON=<file> and --exit-after 120, then python3 scripts/compare-performance.py (on macOS, python3 scripts/bench-matrix.py runs it all).
+Frame times: run with OMSI_PROFILE=1 OMSI_PROFILE_JSON=<file> and --exit-after 120, then python3 scripts/compare-performance.py, with --fail-stage-ms 0.25 --fail-cpu-percent 5 to hold every CPU stage and GPU pass to the base (on macOS, python3 scripts/bench-matrix.py runs it all).
 Memory: the game's memory after 2 minutes of driving (Windows: Task Manager, "Memory" column; macOS: Activity Monitor; Linux: RssAnon in /proc/<pid>/status).
 Write "No feature added" for a fix that adds none. -->
 

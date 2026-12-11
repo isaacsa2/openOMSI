@@ -23,6 +23,7 @@ mod cookies;
 pub use cookies::{COOKIE_LAYERS, Cookie};
 mod glass_mips;
 mod gpu_memory;
+pub mod mirror_occlusion;
 pub use gpu_memory::{Ceiling, GpuMemory, card_vram_mb, set_system_memory_mb};
 mod device_selection;
 mod passes;
@@ -144,6 +145,7 @@ pub struct Renderer {
     pub adapter_name: String,
     camera_layout: wgpu::BindGroupLayout,
     material_layout: wgpu::BindGroupLayout,
+    mirror_visibility: mirror_occlusion::Visibility,
     pass: PassPipelines,
     hdr_pass: Option<PassPipelines>,
     /// Enhanced colour/mask without desktop ray-reflection surface attachments.
@@ -393,6 +395,9 @@ pub struct RenderOptions {
     /// they are built where the texture layout supports them. Native desktop backends
     /// keep them available for switching modes in-game.
     pub no_enhanced: bool,
+    /// Fixed Vanilla session: omit PBR maps and specialize the classic shading module.
+    /// Changing this requires reloading scene materials as well as pipelines.
+    pub classic_only: bool,
     /// The launcher's preview (the showroom) in plain graphics: no enhanced pipelines,
     /// reflection probe or cloud noise are made for it, on any device.
     pub preview_only: bool,
@@ -456,6 +461,7 @@ impl Default for RenderOptions {
             shadow_blobs: true,
             reflections: true,
             no_enhanced: false,
+            classic_only: false,
             preview_only: false,
             ray_tracing: false,
             rt_gi: false,
@@ -663,11 +669,18 @@ impl Renderer {
         let s = scene_scale_for(self.options.render_scale, width, height);
         let s = scene_scale_within(s, self.options.max_scene, width, height);
         // (a fixed render scale is the player's choice: the governor works on automatic)
-        if self.options.render_scale > 0.0 {
+        let s = if self.options.render_scale > 0.0 {
             s
         } else {
             (s * self.scale.dynamic_scale.get()).clamp(0.5, 1.0)
-        }
+        };
+        s.min(self.scale.thermal_scale.get())
+    }
+
+    /// Temporary mobile thermal ceiling on spatial rendering. 1.0 means no ceiling.
+    /// Independent of the automatic governor and the user's saved render scale.
+    pub fn set_thermal_scale(&self, scale: f32) {
+        self.scale.thermal_scale.set(scale.clamp(0.5, 1.0));
     }
 
     /// Draw the 3D picture at this fraction of what the render scale says (0.6..1): the
@@ -907,3 +920,10 @@ mod tests;
 
 /// Panics caught on purpose (a driver wgpu cannot use): see `omsi_cfg::panic_guard`.
 pub use omsi_cfg::panic_guard::{catch, catching};
+
+impl Renderer {
+    /// Whether the fixed graphics session requires PBR texture maps.
+    pub fn pbr_maps_enabled(&self) -> bool {
+        !self.options.classic_only && !omsi_cfg::flags::OMSI_NO_PBR.is_set()
+    }
+}

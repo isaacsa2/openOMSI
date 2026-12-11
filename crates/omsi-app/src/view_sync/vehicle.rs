@@ -548,6 +548,48 @@ pub(crate) fn sync_interior_lamps(
     }
 }
 
+/// Defer only privately owned vehicle textures with no current visible user.
+/// Unknown/shared usages fail open, including mirrors, overlays and PBR maps.
+fn private_texture_can_wait(
+    scene: &Scene,
+    render: &VehicleRender,
+    tex: omsi_render::TextureId,
+) -> bool {
+    let uses_material = |&m: &usize| match scene.materials.get(m) {
+        Some(mat) => mat.uses_texture(tex),
+        None => true,
+    };
+    let uses = |i: usize| {
+        let Some(inst) = scene.instances.get(i) else {
+            return true;
+        };
+        inst.visible && inst.materials.iter().any(uses_material)
+    };
+    // The usual visible display needs only this small vehicle-local scan.
+    let used_by_pbr = scene
+        .pbr_maps
+        .iter()
+        .any(|(&id, maps)| id == tex || maps.normal == Some(tex) || maps.orm == Some(tex));
+    let visible_here = render.instances.iter().copied().any(uses);
+    let visible_far = render.far.iter().copied().any(uses);
+    let overlay = scene.overlays.iter().any(|(id, _)| *id == tex);
+    if visible_here || visible_far || overlay || used_by_pbr {
+        return false;
+    }
+    // Do not defer a texture that other vehicles or future material switches
+    // could sample. Private ownership must be established, not assumed.
+    let mut owned = false;
+    for (id, mat) in scene.materials.iter().enumerate() {
+        if mat.uses_texture(tex) {
+            if !render.own_materials.contains(&id) {
+                return false;
+            }
+            owned = true;
+        }
+    }
+    owned && !(0..scene.instances.len()).any(uses)
+}
+
 pub fn sync_vehicle_textures(
     renderer: &Renderer,
     scene: &mut Scene,
@@ -565,30 +607,44 @@ pub fn sync_vehicle_textures(
         |li| interior_lamp_on(&vehicle.ty, li, |n| vehicle.var(n)),
         render,
     );
-    for i in vehicle.update_text_textures() {
-        if let (Some(Some(tex)), Some(img)) = (
-            render.text_textures.get(i),
-            vehicle.text_textures[i].pending.take(),
-        ) {
-            let d = &vehicle.text_textures[i].def;
-            renderer.update_texture_mips(
-                scene,
-                *tex,
-                &Image {
-                    width: d.width.max(1) as u32,
-                    height: d.height.max(1) as u32,
-                    rgba: img,
-                    has_alpha: true,
-                },
-            );
+    // Coupled vehicles may share a texture whose material is switched later in
+    // this frame. Keep those uploads eager until all parts are synchronized.
+    let defer_private = vehicle.trailers.is_empty() && !render.shared_script;
+    let _ = vehicle.update_text_textures();
+    let mut rebound = Vec::new();
+    // A deferred image remains pending even if the string did not change again.
+    for (i, text) in vehicle.text_textures.iter_mut().enumerate() {
+        if text.pending.is_none() {
+            continue;
+        }
+        let Some(Some(tex)) = render.text_textures.get(i) else {
+            text.pending = None;
+            continue;
+        };
+        if defer_private && private_texture_can_wait(scene, render, *tex) {
+            continue;
+        }
+        if let Some(img) = text.pending.take() {
+            let d = &text.def;
+            let img = Image {
+                width: d.width.max(1) as u32,
+                height: d.height.max(1) as u32,
+                rgba: img,
+                has_alpha: true,
+            };
+            if renderer.update_texture_mips(scene, *tex, &img) {
+                rebound.push(*tex);
+            }
         }
     }
-    let mut rebound = Vec::new();
     for (i, st) in vehicle.host.script_textures.iter_mut().enumerate() {
         // (far away what the scripts redraw goes up every half second: `displays_far`)
         if !render.displays_far {
             if let Some(Some(tex)) = render.script_textures.get(i) {
-                if *budget == 0 {
+                if *budget == 0
+                    || !st.has_pending_upload()
+                    || (defer_private && private_texture_can_wait(scene, render, *tex))
+                {
                     continue;
                 }
                 *budget = budget.saturating_sub(upload_script_texture(
@@ -667,3 +723,7 @@ mod freetex_path_tests {
         let _ = std::fs::remove_dir_all(root);
     }
 }
+
+#[cfg(test)]
+#[path = "vehicle_private_tests.rs"]
+mod private_texture_tests;

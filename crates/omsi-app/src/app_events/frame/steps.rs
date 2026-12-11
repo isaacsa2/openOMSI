@@ -140,6 +140,8 @@ pub(crate) fn set_ai_environment(
         host.abs_humidity = w.temp.1;
         host.wind = crate::rain::weather_wind(w);
         host.street_cond = crate::weather_setup::street_condition(w, wetness);
+        host.snow_on_road = crate::weather_setup::snow_on_road(w);
+        host.standing_water = w.ground_wet[2];
     }
     t.set_script_environment(host.system_values(), host.wind, host.street_cond);
 }
@@ -789,6 +791,7 @@ pub(crate) fn dress_lighting(
         lighting.rain_lights = 0.0;
     }
     lighting.night_brightness = settings.night_brightness;
+    lighting.brightness = settings.brightness;
     lighting.reflection_strength = settings.reflections;
     lighting.road_glare = settings.road_glare;
     lighting.puddles = match settings.puddles.as_str() {

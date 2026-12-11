@@ -267,11 +267,30 @@ impl Renderer {
                 // the atlas: near cascade on the left half, close cascade on the right
                 let sz = self.options.shadow_size as f32;
                 pass.set_viewport(0.0, 0.0, sz, sz, 0.0, 1.0);
+                let near_timer = if redraw_near {
+                    section_timer(
+                        &self.device,
+                        timers.set.as_ref(),
+                        &mut timers.timed,
+                        "subpass: shadow near casters",
+                    )
+                } else {
+                    None
+                };
+                section_stamp(&mut pass, near_timer, false);
                 encode_batches(&mut pass, scene, &shadow_batches[0], |pipe| {
                     &self.shadows.shadow_pipelines[pipe as usize]
                 });
+                section_stamp(&mut pass, near_timer, true);
                 let csz = self.options.shadow_size.min(SHADOW_CLOSE_MAX) as f32;
                 pass.set_viewport(sz, 0.0, csz, csz, 0.0, 1.0);
+                let close_timer = section_timer(
+                    &self.device,
+                    timers.set.as_ref(),
+                    &mut timers.timed,
+                    "subpass: shadow close",
+                );
+                section_stamp(&mut pass, close_timer, false);
                 if keep_near {
                     // (the near half is last frame's: only the close part is cleared)
                     pass.set_pipeline(&self.shadows.shadow_clear_pipeline);
@@ -281,6 +300,7 @@ impl Renderer {
                 encode_batches(&mut pass, scene, &shadow_batches[2], |pipe| {
                     &self.shadows.shadow_pipelines[4 + pipe as usize]
                 });
+                section_stamp(&mut pass, close_timer, true);
             } else {
                 let sz = self.options.shadow_size as f32;
                 pass.set_viewport(0.0, 0.0, sz, sz, 0.0, 1.0);
@@ -313,14 +333,22 @@ impl Renderer {
         }
         let mut tiles = self.shadows.lamp_tiles.get();
         let mut redraw = [false; LAMP_SHADOWS];
+        let budget = self.gpu_timers[1]
+            .as_ref()
+            .map_or(4, |t| t.shadow_budget.level());
         for (k, d) in tiles.drawn.iter_mut().enumerate() {
             let Some(l) = lamp_shadows.iter().find(|l| l.slot == k) else {
                 *d = None;
                 continue;
             };
             let key = lamp_tile_key(&tiles.frame, k, l.key_matrix());
+            let period = if CABIN_SLOTS.contains(&k) || k == VEHICLE_SLOTS.start {
+                FOLIAGE_TILE_PERIOD
+            } else {
+                FOLIAGE_TILE_PERIOD * u32::from(5 - budget)
+            };
             let foliage_turn = tiles.frame.volatile & (1u64 << k) != 0
-                && (tiles.frames.wrapping_add(k as u32)) % FOLIAGE_TILE_PERIOD == 0;
+                && (tiles.frames.wrapping_add(k as u32)) % period == 0;
             if *d != Some(key) || foliage_turn || f.env.lamp_shadows_every_frame {
                 if f.env.debug_draws {
                     log::info!(

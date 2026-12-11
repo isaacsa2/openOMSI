@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod cabin;
+
 /// The view's frustum and the fog's reach, for the culling.
 #[derive(Clone, Copy)]
 struct Frustum {
@@ -89,6 +91,46 @@ fn mirror_leaves_out(main_view: bool, inside: bool, r: f32, z: f32) -> bool {
     !inside && !main_view && r <= 100.0 && z - r > MIRROR_REACH
 }
 
+/// Conservative rejection against the view's near and side planes. Each axis
+/// is a transformed half-extent of the mesh box, not a normalized direction.
+/// Keep a small world-space margin for camera/vertex numerical error.
+fn vehicle_box_outside(centre: Vec3, axes: [Vec3; 3], near: f32, tan_x: f32, tan_y: f32) -> bool {
+    if !centre.is_finite() || axes.iter().any(|a| !a.is_finite()) {
+        return false;
+    }
+    let outside = |normal: Vec3, offset: f32| {
+        let extent = axes.iter().map(|a| normal.dot(*a).abs()).sum::<f32>();
+        normal.dot(centre) + offset > extent + 0.05 * normal.length()
+    };
+    outside(Vec3::Z, near)
+        || outside(Vec3::new(1.0, 0.0, tan_x), 0.0)
+        || outside(Vec3::new(-1.0, 0.0, tan_x), 0.0)
+        || outside(Vec3::new(0.0, 1.0, tan_y), 0.0)
+        || outside(Vec3::new(0.0, -1.0, tan_y), 0.0)
+}
+
+/// A vehicle mesh the optional box test may refine: authored ordered/surface paths
+/// are left to the sphere.
+fn tight_cull_candidate(inst: &Instance, m: &GpuMesh) -> bool {
+    inst.vehicle_part()
+        && !inst.ordered
+        && !inst.surface_bias
+        && !inst.presurface
+        && !inst.decal
+        && m.bounds_half_extents.is_finite()
+        && m.bounds_half_extents.max_element() > 0.0
+}
+
+/// The mesh box's half-extent axes in view space (see `vehicle_box_outside`).
+fn box_axes(inst: &Instance, m: &GpuMesh, view: &Mat4) -> [Vec3; 3] {
+    let half = m.bounds_half_extents;
+    [
+        view.transform_vector3(inst.transform.x_axis.truncate() * half.x),
+        view.transform_vector3(inst.transform.y_axis.truncate() * half.y),
+        view.transform_vector3(inst.transform.z_axis.truncate() * half.z),
+    ]
+}
+
 impl Renderer {
     /// The instances the camera sees: (instance, distance along the view direction, the
     /// camera is inside its bounds).
@@ -116,6 +158,7 @@ impl Renderer {
         let min_obj_size = lighting.min_obj_size.max(self.options.min_obj_size);
         // (a copy: the culling closures run on the worker pool, the renderer is not shared)
         let shadow_blobs = self.shadow_blobs;
+        let tight_vehicle_cull = omsi_cfg::flags::OMSI_TIGHT_VEHICLE_CULL.is_set();
         // (instance, distance along the view direction, the camera is inside its bounds)
         // One thread: a few nanoseconds an instance. Spread over the worker pool the
         // hand-over cost more than the work (5 ms a frame for 8 500 instances while the
@@ -164,7 +207,8 @@ impl Renderer {
             let z = -v.z; // distance along the view direction
             // camera inside the sphere: drawn whatever the frustum says, but the
             // object's LOD still chooses (all levels of a building stood in at once)
-            let inside = v.length() <= r;
+            let distance = v.length();
+            let inside = distance <= r;
             if !inside && z + r < camera.near {
                 return None;
             }
@@ -178,6 +222,19 @@ impl Renderer {
                 return None;
             }
             if !inside && (v.x.abs() > z * tan_x + r / cos_x || v.y.abs() > z * tan_y + r / cos_y) {
+                return None;
+            }
+            // The sphere often overlaps the view for long/thin cabin panels that
+            // are completely outside it. Only refine a sphere intersecting a
+            // plane, and keep authored ordered/surface paths untouched.
+            if tight_vehicle_cull
+                && tight_cull_candidate(inst, m)
+                && (inside
+                    || z - r < camera.near
+                    || v.x.abs() + r / cos_x > z * tan_x
+                    || v.y.abs() + r / cos_y > z * tan_y)
+                && vehicle_box_outside(v, box_axes(inst, m, &view), camera.near, tan_x, tan_y)
+            {
                 return None;
             }
             // The screen size: the diameter over the distance to the camera (not the
@@ -228,7 +285,7 @@ impl Renderer {
                 }
                 size
             } else if m.bounds_radius > 0.0 {
-                object_screen_size(r, v.length(), fov_y)
+                object_screen_size(r, distance, fov_y)
             } else {
                 f32::MAX
             };
@@ -324,6 +381,24 @@ impl Renderer {
                 drawn_before[i / 64] |= 1u64 << (i % 64);
             }
             *self.history.cull_drawn.borrow_mut() = drawn_before;
+        }
+        if omsi_cfg::flags::OMSI_CABIN_OCCLUSION.is_set()
+            && with_overlays
+            && !f.xr_view
+            && f.projection.is_none()
+            && !f.temporal_frame
+            && !f.rt_frame
+            && !f.puddles_wanted
+            && f.exclude_texture.is_none()
+        {
+            let removed = cabin::cull(scene, f, &fr, &mut visible);
+            if self.profiling {
+                *self
+                    .counts
+                    .borrow_mut()
+                    .entry("cabin occluded meshes")
+                    .or_default() += removed as f64;
+            }
         }
         self.debug_flicker(scene, f, &fr, &visible);
         clock.stage(self, "cull", "mirror.cull");
@@ -453,7 +528,23 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests {
-    use super::mirror_leaves_out;
+    use super::{mirror_leaves_out, vehicle_box_outside};
+    use glam::Vec3;
+
+    #[test]
+    fn tight_vehicle_box_rejects_only_fully_outside_panels() {
+        let axes = [Vec3::X * 0.1, Vec3::Y * 2.0, Vec3::Z * 0.1];
+        // A large bounding sphere intersects the view, but the thin side panel does not.
+        let outside = |centre| vehicle_box_outside(centre, axes, 0.1, 1.0, 1.0);
+        assert!(outside(Vec3::new(2.0, 0.0, -1.0)));
+        assert!(!outside(Vec3::new(0.95, 0.0, -1.0)));
+        assert!(outside(Vec3::new(0.0, 0.0, 1.0)));
+        assert!(!outside(Vec3::ZERO));
+        let rotated = [Vec3::Y * 0.1, Vec3::X * 2.0, Vec3::Z * 0.1];
+        let centre = Vec3::new(2.0, 0.0, -1.0);
+        assert!(!vehicle_box_outside(centre, rotated, 0.1, 1.0, 1.0));
+        assert!(!outside(Vec3::splat(f32::NAN)));
+    }
 
     #[test]
     fn mirrors_leave_out_only_small_far_objects() {

@@ -154,7 +154,6 @@ impl SunPlace {
 }
 
 static PLACE: std::sync::RwLock<Option<std::sync::Arc<SunPlace>>> = std::sync::RwLock::new(None);
-
 /// The loaded map's place (see [`SunPlace`]); every sun position is computed for it.
 pub fn set_place(p: SunPlace) {
     *PLACE.write().unwrap_or_else(|e| e.into_inner()) = Some(std::sync::Arc::new(p));
@@ -244,7 +243,25 @@ fn stops(colors: &[[f32; 3]; 5], twilight: (f32, f32), alt: f32) -> Vec3 {
 
 impl Daylight {
     pub fn compute(clock: &SimClock, envir: Option<&Envir>) -> Daylight {
-        let (alt, az) = sun_position(clock, &place());
+        Self::compute_with_location(clock, envir, None)
+    }
+
+    /// Use an optional station's coordinates for this calculation only, without changing
+    /// the map's clock, climate location or another scene's sky.
+    pub fn compute_with_location(
+        clock: &SimClock,
+        envir: Option<&Envir>,
+        coordinates: Option<(f64, f64)>,
+    ) -> Daylight {
+        let map = place();
+        let mut here = (*map).clone();
+        if let Some((lat, lon)) =
+            coordinates.filter(|(lat, lon)| lat.abs() <= 90.0 && lon.abs() <= 180.0)
+        {
+            here.lat_deg = lat;
+            here.lon_deg = lon;
+        }
+        let (alt, az) = sun_position(clock, &here);
         let (sa, ca) = (alt.to_radians().sin() as f32, alt.to_radians().cos() as f32);
         let (saz, caz) = (az.to_radians().sin() as f32, az.to_radians().cos() as f32);
         let sun_dir = Vec3::new(ca * saz, ca * caz, sa).normalize_or_zero();
@@ -306,7 +323,6 @@ impl Daylight {
         let sun = omsi_sun_share(alt);
         let daylight_sum = weather.daylight_sum(a, b, c, weather.cloud_share().unwrap_or(sun));
         let sky_light = weather.daylight_sum(a, b, c, sun);
-        let here = place();
         let (m_alt, m_az, moon_illum) = moon_position(clock, &here);
         let (ma, mz) = (m_alt.to_radians(), m_az.to_radians());
         let moon_dir = Vec3::new(
@@ -544,6 +560,41 @@ mod tests {
         c.time = 13.12 * 3600.0;
         let (_, az) = sun_position(&c, &SunPlace::default());
         assert!(az > 195.0, "no DST: az {az:.1}");
+    }
+
+    #[test]
+    fn latitude_changes_sunrise_and_sunset_even_at_the_same_longitude() {
+        let place = |lat: f64| {
+            let cfg = omsi_cfg::CfgFile::from_str(
+                "timezone.txt",
+                &format!("[timezone]\n-3\n[location]\n{lat}\n-45\n"),
+            );
+            let tz = omsi_map::TimeZone::parse(&cfg);
+            let mut place = SunPlace::default();
+            place.locate(tz.offset_hours as f64, tz.lat_lon());
+            assert_eq!(place.lat_deg, lat);
+            place
+        };
+        let north = place(45.0);
+        let south = place(-45.0);
+        let at = |hour: f64, doy: i32, place: &SunPlace| {
+            sun_position(
+                &SimClock {
+                    day_of_year: doy,
+                    time: hour * 3600.0,
+                    ..Default::default()
+                },
+                place,
+            )
+            .0
+        };
+        // June: the northern morning and evening are lit, the southern ones are not.
+        for hour in [5.0, 19.0] {
+            assert!(at(hour, 172, &north) > 0.0);
+            assert!(at(hour, 172, &south) < 0.0);
+            assert!(at(hour, 355, &north) < 0.0);
+            assert!(at(hour, 355, &south) > 0.0);
+        }
     }
 
     #[test]

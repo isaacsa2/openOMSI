@@ -182,6 +182,64 @@ impl FontLibrary {
         self.index.as_deref().unwrap_or(&[])
     }
 
+    /// Internal names declared by installed .oft files.
+    pub fn available_names(&mut self) -> Vec<String> {
+        let mut names: Vec<_> = self.index().iter().map(|f| f.name.clone()).collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names
+    }
+
+    /// Preserve working originals. Script textures with named cell sizes need the same
+    /// size in a replacement because their scripts lay out individual cells.
+    pub fn get_for_vehicle(
+        &mut self,
+        name: &str,
+        fallback: Option<&str>,
+        script: bool,
+        decode: &dyn Fn(&Path) -> Option<(u32, u32, Vec<u8>)>,
+    ) -> Option<Arc<FontAtlas>> {
+        if name.trim().is_empty() {
+            return None;
+        }
+        self.get(name, decode).or_else(|| {
+            let fallback = fallback.filter(|f| !f.trim().is_empty())?;
+            if script {
+                // Prefer a matching cell size in the selected family before adapting it.
+                if let Some(size) = size_of(name) {
+                    let family = |n: &str| family_of(n).split_whitespace()
+                        .filter(|w| size_of(w).is_none()).collect::<Vec<_>>().join(" ");
+                    let wanted = family(fallback);
+                    let sibling = self.index().iter().find(|f| {
+                        size_of(&f.name) == Some(size) && family(&f.name) == wanted
+                    }).map(|f| f.name.clone());
+                    if let Some(sibling) = sibling {
+                        if let Some(atlas) = self.get(&sibling, decode) {
+                            return Some(atlas);
+                        }
+                    }
+                    let atlas = self.get(fallback, decode)?;
+                    if size_of(fallback) != Some(size) {
+                        let adapted = adapt_script_font(&atlas, size)?;
+                        log::info!("font {name:?}: adapted replacement {fallback:?} to {size:?}");
+                        return Some(Arc::new(adapted));
+                    }
+                    return Some(atlas);
+                }
+                // Unknown names may be optional HOF custom-font probes; preserve -1.
+                return None;
+            }
+            self.get(fallback, decode)
+        })
+    }
+
+    pub fn load_script_font(&mut self, name: &str, fallback: Option<&str>) -> Option<Arc<FontAtlas>> {
+        self.get_for_vehicle(name, fallback, true, &|p| {
+            crate::image_decode::decode(p)
+                .ok()
+                .map(|i| (i.width, i.height, i.rgba))
+        })
+    }
+
     /// Whether a font of exactly this name is installed.
     pub fn has_exact(&mut self, name: &str) -> bool {
         let wanted = name.trim();
@@ -316,6 +374,47 @@ impl FontLibrary {
     }
 }
 
+/// Repack glyphs into the requested matrix cell size using nearest-neighbour sampling.
+fn adapt_script_font(atlas: &FontAtlas, (h, w): (u32, u32)) -> Option<FontAtlas> {
+    if h == 0 || w == 0 || h > 256 || w > 256 || atlas.font.height <= 0 {
+        return None;
+    }
+    let mut font = atlas.font.clone();
+    let count = u32::try_from(font.chars.len()).ok()?;
+    let cols = count.clamp(1, 32);
+    let width = cols.checked_mul(w)?;
+    let height = count.max(1).div_ceil(cols).checked_mul(h)?;
+    let len = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    if len > 64 * 1024 * 1024 { return None; }
+    let mut color = vec![0; len];
+    let mut alpha = vec![0; len];
+    let source_h = font.height as u32;
+    for (i, glyph) in font.chars.iter_mut().enumerate() {
+        let dx = (i as u32 % cols) * w;
+        let dy = (i as u32 / cols) * h;
+        let sw = glyph.x1.saturating_sub(glyph.x0).max(0) as u32;
+        let dw = if sw == 0 { 0 } else { w };
+        for y in 0..h {
+            for x in 0..dw {
+                let sx = glyph.x0 as i64 + (x as u64 * sw as u64 / w as u64) as i64;
+                let sy = glyph.y as i64 + (y as u64 * source_h as u64 / h as u64) as i64;
+                if sx < 0 || sy < 0 || sx >= atlas.width as i64 || sy >= atlas.height as i64 { continue; }
+                let src = (sy as usize * atlas.width as usize + sx as usize) * 4;
+                let dst = ((dy + y) as usize * width as usize + (dx + x) as usize) * 4;
+                if let (Some(c), Some(a)) = (atlas.color.get(src..src+4), atlas.alpha.get(src..src+4)) {
+                    color[dst..dst+4].copy_from_slice(c);
+                    alpha[dst..dst+4].copy_from_slice(a);
+                }
+            }
+        }
+        glyph.x0 = dx as i32;
+        glyph.x1 = (dx + dw) as i32;
+        glyph.y = dy as i32;
+    }
+    font.height = h as i32;
+    Some(FontAtlas::new(font, width, height, color, alpha))
+}
+
 /// `later`, a font of the same name as `kept` in the same folder, is an edited copy of it
 /// that only adds letters (see `FontLibrary::index`): cut from the same alpha bitmap, the same
 /// height, every letter of `kept` at the same place in it, and more of them. A copy that
@@ -377,6 +476,16 @@ impl TextTextureState {
             last_text: None,
             pending: None,
         }
+    }
+
+    /// Resolve the original font again, or the selected replacement, and invalidate the image.
+    pub fn refresh_font(&mut self, lib: &mut FontLibrary, fallback: Option<&str>) {
+        self.atlas = lib.get_for_vehicle(&self.def.font, fallback, false, &|p| {
+            crate::image_decode::decode(p)
+                .ok()
+                .map(|i| (i.width, i.height, i.rgba))
+        });
+        self.last_text = None;
     }
 
     /// Re-render when the string variable changed. Returns true when a new image is pending.
@@ -549,6 +658,38 @@ mod tests {
             omsi_content::font::MultilineAlignment::SharedOrigin,
         );
         assert_eq!(left(&shared, 1), left(&shared, 3));
+    }
+
+    #[test]
+    fn vehicle_fallback_keeps_native_fonts_and_script_cell_sizes() {
+        let mut lib = FontLibrary::new(Path::new("fonts"));
+        lib.index = Some(vec![
+            bitmap_font("Native 16x9", "fonts"),
+            bitmap_font("Replacement 16x9", "fonts"),
+        ]);
+        let decode = |_: &Path| Some((2, 2, vec![255; 16]));
+        let resolve = |lib: &mut FontLibrary, name: &str, script: bool| {
+            lib.get_for_vehicle(name, Some("Replacement 16x9"), script, &decode)
+                .map(|a| a.font.name.clone())
+        };
+        assert_eq!(
+            resolve(&mut lib, "Native 16x9", true).as_deref(),
+            Some("Native 16x9")
+        );
+        assert_eq!(
+            resolve(&mut lib, "Missing 16x9", true).as_deref(),
+            Some("Replacement 16x9")
+        );
+        assert_eq!(resolve(&mut lib, "Missing 7x4", true).as_deref(), Some("Replacement 16x9"));
+        assert_eq!(resolve(&mut lib, "", true), None);
+        assert_eq!(
+            resolve(&mut lib, "Missing 7x4", false).as_deref(),
+            Some("Replacement 16x9")
+        );
+        assert!(
+            lib.get_for_vehicle("Missing 16x9", None, true, &decode)
+                .is_none()
+        );
     }
 
     #[test]

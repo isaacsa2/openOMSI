@@ -28,6 +28,34 @@ pub(crate) const GROUND_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8
 const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 3] =
     wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2];
 
+/// GL's program key includes the override map's iteration order. Defaults need no
+/// entry at all: fewer entries avoid recompiling equivalent ANGLE programs.
+fn compact_gl_constants(constants: &mut Vec<(&str, f64)>) {
+    constants.retain(|(name, value)| match *name {
+        "ALPHA_TEST" => *value != 1.0,
+        "ALPHA_TO_COVERAGE" | "TERRAIN_PAINT" => *value != 0.0,
+        _ => true,
+    });
+}
+
+// Compile-time A/B switches: material upload and shadow-map rendering
+// remain unchanged. Enhanced uses its own shading entry points.
+fn specialize_classic_features(mut source: String, no_pbr: bool, no_solar: bool) -> String {
+    if no_pbr {
+        source = source.replace(
+            "const CLASSIC_PBR_ENABLED: bool = true;",
+            "const CLASSIC_PBR_ENABLED: bool = false;",
+        );
+    }
+    if no_solar {
+        source = source.replace(
+            "const CLASSIC_SOLAR_SAMPLING: bool = true;",
+            "const CLASSIC_SOLAR_SAMPLING: bool = false;",
+        );
+    }
+    source
+}
+
 impl SceneBase {
     /// `omit_enhanced`: the camera group without the enhanced path's textures (see
     /// `camera_layout_entries`).
@@ -35,18 +63,37 @@ impl SceneBase {
         device: &wgpu::Device,
         omit_enhanced: bool,
         detailed_trees: bool,
+        adapter_name: &str,
+        classic_only: bool,
     ) -> SceneBase {
-        // One module for both paths: the enhanced fragment shader shares the vertex shader,
-        // which the depth prepass relies on to the last bit (see `VsOut::clip`).
+        // DX12 expands the shared vertex helper while retaining the packed interface.
         log::info!("renderer: compiling the scene shaders");
+        let source = if adapter_name.ends_with(" (Dx12)") {
+            log::info!("renderer: DX12 direct optimized scene vertex path");
+            scene_shader_dx12(array_path())
+        } else if adapter_name.ends_with(" (Vulkan)")
+            && device.limits().max_inter_stage_shader_variables >= 12
+        {
+            // Packing unrelated classic varyings is a suspected Vulkan regression.
+            // Restore the previous interface; retain the optimized Enhanced path.
+            log::info!("renderer: Vulkan original classic varying interface");
+            classic_unpacked_varyings(scene_shader_for(false, array_path()))
+        } else {
+            scene_shader_source(GL_BACKEND.load(std::sync::atomic::Ordering::Relaxed))
+        };
+        let no_pbr = omsi_cfg::flags::OMSI_CLASSIC_NO_PBR_SHADER.is_set();
+        let no_solar = omsi_cfg::flags::OMSI_CLASSIC_NO_SOLAR_SAMPLING.is_set();
+        if no_pbr || no_solar {
+            log::info!(
+                "renderer: classic shader A/B: no PBR={no_pbr}, no solar sampling={no_solar}"
+            );
+        }
+        let source = specialize_classic_features(source, classic_only || no_pbr, no_solar);
         let shader = compile_shader(
             device,
             wgpu::ShaderModuleDescriptor {
                 label: Some("omsi"),
-                source: wgpu::ShaderSource::Wgsl(
-                    scene_shader_source(GL_BACKEND.load(std::sync::atomic::Ordering::Relaxed))
-                        .into(),
-                ),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
             },
         );
         let shadow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -148,7 +195,11 @@ impl SceneBase {
         film: bool,
     ) -> wgpu::RenderPipeline {
         let use_alpha_to_coverage = alpha_to_coverage && samples > 1;
-        let constants: Vec<(&str, f64)> = [
+        let opaque = blend.is_none()
+            && !alpha_to_coverage
+            && fs != "fs_surface_depth"
+            && !crate::gl_backend();
+        let mut constants: Vec<(&str, f64)> = [
             ("ALPHA_TEST", if alpha_to_coverage { 1.0 } else { 0.0 }),
             (
                 "ALPHA_TO_COVERAGE",
@@ -162,8 +213,12 @@ impl SceneBase {
         .chain((!pbr).then_some(("RICH", 0.0)))
         .chain((!dirt).then_some(("DIRT", 0.0)))
         .chain(film.then_some(("FILM", 1.0)))
+        .chain(opaque.then_some(("OPAQUE_SCENE", 1.0)))
         .chain(self.trees.iter().copied())
         .collect();
+        if crate::gl_backend() {
+            compact_gl_constants(&mut constants);
+        }
         compile_pipeline(
             device,
             &wgpu::RenderPipelineDescriptor {
@@ -171,10 +226,20 @@ impl SceneBase {
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
                     module: &self.shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(if fs == "fs_surface_depth" {
+                        "vs_depth"
+                    } else if fs.starts_with("fs_enhanced") {
+                        "vs_enhanced_main"
+                    } else {
+                        "vs_main"
+                    }),
                     buffers: &[self.vertex_layout.clone()],
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: self.trees,
+                        constants: if fs == "fs_surface_depth" {
+                            &[]
+                        } else {
+                            self.trees
+                        },
                         ..Default::default()
                     },
                 },
@@ -280,7 +345,8 @@ impl SceneBase {
                 layout: Some(&self.layout),
                 vertex: wgpu::VertexState {
                     module: &self.shader,
-                    entry_point: Some("vs_main"),
+                    // The albedo pass only needs position, UV and instance coverage.
+                    entry_point: Some("vs_depth"),
                     buffers: &[self.vertex_layout.clone()],
                     compilation_options: Default::default(),
                 },
@@ -630,3 +696,7 @@ fn depth_pipeline(
         },
     )
 }
+
+#[cfg(test)]
+#[path = "scene_constants_tests.rs"]
+mod tests;

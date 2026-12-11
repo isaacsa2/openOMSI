@@ -210,8 +210,13 @@ mod tests {
         assert!(base.options == louder.options && base.light == louder.light);
         let plain = quality("graphics=vanilla_plus\nmsaa=2\nvolume=0.5\ndetail_textures=0\n");
         assert!(base.options == plain.options && base.light != plain.light);
+        // (Vanilla draws the [isshadow] blob shadows by its own shadow setting, so the two
+        // modes differ there by design; every other drawing option is the same)
         let classic = quality("graphics=vanilla\nmsaa=2\nvolume=0.5\ndetail_textures=1\n");
-        assert!(base.options == classic.options && base.light != classic.light);
+        assert!(!classic.options.shadow_blobs);
+        let mut same = classic.options;
+        same.shadow_blobs = base.options.shadow_blobs;
+        assert!(base.options == same && base.light != classic.light);
         let sharper = quality("graphics=vanilla_plus\nmsaa=4\nvolume=0.5\ndetail_textures=1\n");
         assert!(base.options != sharper.options);
     }

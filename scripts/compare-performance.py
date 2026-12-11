@@ -8,6 +8,17 @@ runs must come from the same machine, scene, camera and settings (the "run" bloc
 adapter and the warm-up are checked; --allow-mismatch to compare anyway).
 
     python3 scripts/compare-performance.py before.json after.json [--fail-p95-percent 10]
+
+Besides the frame times it compares every CPU stage (`stage_average_ms`), every GPU pass
+(`gpu_pass_ms`) and the CPU time a frame costs (`cpu_ms_per_frame`, the main thread's
+`main_thread_cpu_ms_per_frame`). To hold a pull request to its base stage by stage:
+
+    --fail-stage-ms 0.5                    any stage or GPU pass more than 0.5 ms slower
+    --fail-stage-percent 10 [--stage-floor-ms 0.5]
+                                           any stage or pass of at least 0.5 ms (in the base)
+                                           more than 10 % slower
+    --fail-cpu-percent 5                   the CPU time a frame (all threads, or the main
+                                           thread) more than 5 % up
 """
 
 from __future__ import annotations
@@ -22,6 +33,7 @@ from typing import Any
 LATENCY_METRICS = ("p50_ms", "p95_ms", "p99_ms", "worst_frame_ms")
 FPS_METRIC = "average_fps"
 EVENNESS_METRICS = ("jitter_ms", "stdev_ms", "frames_over_2x_median", "slowest_second_fps", "fastest_second_fps")
+CPU_METRICS = ("cpu_ms_per_frame", "main_thread_cpu_ms_per_frame", "cores_busy")
 
 
 def number(value: Any, name: str) -> float:
@@ -50,6 +62,11 @@ def load_summary(path: Path) -> dict[str, Any]:
         raise ValueError(f"{path}: summary.stage_average_ms is not an object")
     for key, val in stages.items():
         number(val, f"{path}:stage_average_ms.{key}")
+    gpu = summary.get("gpu_pass_ms", {})
+    if not isinstance(gpu, dict):
+        raise ValueError(f"{path}: summary.gpu_pass_ms is not an object")
+    for key, val in gpu.items():
+        number(val, f"{path}:gpu_pass_ms.{key}")
     return value
 
 
@@ -85,22 +102,13 @@ def compare(base: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
             "regression_percent": regression_percent(metric, b, c),
         }
 
-    b_stages = bs.get("stage_average_ms", {})
-    c_stages = cs.get("stage_average_ms", {})
-    stages = []
-    for name in sorted(set(b_stages) & set(c_stages)):
-        b = number(b_stages[name], name)
-        c = number(c_stages[name], name)
-        stages.append(
-            {
-                "name": name,
-                "base_ms": b,
-                "candidate_ms": c,
-                "delta_ms": c - b,
-                "change_percent": percent_change(b, c),
-            }
-        )
-    stages.sort(key=lambda row: row["delta_ms"], reverse=True)
+    stages = timed_rows(bs.get("stage_average_ms", {}), cs.get("stage_average_ms", {}))
+    gpu = timed_rows(bs.get("gpu_pass_ms", {}), cs.get("gpu_pass_ms", {}))
+    cpu = {}
+    for key in CPU_METRICS:
+        b, c = bs.get(key), cs.get(key)
+        if isinstance(b, (int, float)) and isinstance(c, (int, float)):
+            cpu[key] = {"base": float(b), "candidate": float(c), "change_percent": percent_change(float(b), float(c))}
 
     mismatches = []
     for key in ("warmup_seconds", "adapter", "os", "architecture"):
@@ -120,7 +128,38 @@ def compare(base: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
         if isinstance(b, (int, float)) and isinstance(c, (int, float)):
             evenness[key] = {"base": float(b), "candidate": float(c), "change_percent": percent_change(float(b), float(c))}
 
-    return {"metrics": metrics, "evenness": evenness, "stages": stages, "mismatches": mismatches}
+    return {"metrics": metrics, "evenness": evenness, "stages": stages, "gpu": gpu, "cpu": cpu,
+            "mismatches": mismatches}
+
+
+def timed_rows(base: dict[str, Any], candidate: dict[str, Any]) -> list[dict[str, Any]]:
+    """The times both runs have (stages or GPU passes), the most slowed down first."""
+    rows = []
+    for name in sorted(set(base) & set(candidate)):
+        b = number(base[name], name)
+        c = number(candidate[name], name)
+        rows.append({"name": name, "base_ms": b, "candidate_ms": c, "delta_ms": c - b,
+                     "change_percent": percent_change(b, c)})
+    rows.sort(key=lambda row: row["delta_ms"], reverse=True)
+    return rows
+
+
+def slowed_down(result: dict[str, Any], limit_ms: float | None, limit_percent: float | None,
+                floor_ms: float) -> list[str]:
+    """The stages and GPU passes that went over a limit: more than `limit_ms` slower, or more
+    than `limit_percent` slower when they took at least `floor_ms` in the base (below it a
+    percentage is noise)."""
+    over = []
+    for kind, rows in (("stage", result["stages"]), ("GPU pass", result["gpu"])):
+        for row in rows:
+            if limit_ms is not None and row["delta_ms"] > limit_ms:
+                over.append(f"{kind} {row['name']}: {row['base_ms']:.3f} -> {row['candidate_ms']:.3f} ms "
+                            f"(+{row['delta_ms']:.3f} ms, over {limit_ms:.3f} ms)")
+            elif (limit_percent is not None and row["base_ms"] >= floor_ms
+                  and (row["change_percent"] or 0.0) > limit_percent):
+                over.append(f"{kind} {row['name']}: {row['base_ms']:.3f} -> {row['candidate_ms']:.3f} ms "
+                            f"({row['change_percent']:+.1f}%, over {limit_percent:.1f}%)")
+    return over
 
 
 def print_report(result: dict[str, Any], max_stages: int) -> None:
@@ -152,6 +191,22 @@ def print_report(result: dict[str, Any], max_stages: int) -> None:
                 f"| `{row['name']}` | {row['base_ms']:.3f} | {row['candidate_ms']:.3f} | "
                 f"{row['delta_ms']:+.3f} | {fmt_change(row['change_percent'])} |"
             )
+    gpu = result.get("gpu", [])[: max(0, max_stages)]
+    if gpu:
+        print()
+        print("| GPU pass | Base ms | Candidate ms | Delta ms | Change |")
+        print("| --- | ---: | ---: | ---: | ---: |")
+        for row in gpu:
+            print(
+                f"| `{row['name']}` | {row['base_ms']:.3f} | {row['candidate_ms']:.3f} | "
+                f"{row['delta_ms']:+.3f} | {fmt_change(row['change_percent'])} |"
+            )
+    if result.get("cpu"):
+        print()
+        print("| CPU | Base | Candidate | Change |")
+        print("| --- | ---: | ---: | ---: |")
+        for key, row in result["cpu"].items():
+            print(f"| {key} | {row['base']:.3f} | {row['candidate']:.3f} | {fmt_change(row['change_percent'])} |")
     if result["mismatches"]:
         print()
         print("Comparison warnings:")
@@ -171,6 +226,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fail-p95-percent", type=float)
     parser.add_argument("--fail-p99-percent", type=float)
     parser.add_argument("--fail-fps-drop-percent", type=float)
+    parser.add_argument("--fail-stage-ms", type=float,
+                        help="fail when any CPU stage or GPU pass is this many ms slower")
+    parser.add_argument("--fail-stage-percent", type=float,
+                        help="fail when any CPU stage or GPU pass of at least --stage-floor-ms is "
+                             "this many percent slower")
+    parser.add_argument("--stage-floor-ms", type=float, default=0.5,
+                        help="the least a stage takes in the base for --fail-stage-percent (default 0.5)")
+    parser.add_argument("--fail-cpu-percent", type=float,
+                        help="fail when the CPU time a frame (all threads or the main thread) is "
+                             "this many percent up")
     args = parser.parse_args(argv)
 
     try:
@@ -206,6 +271,21 @@ def main(argv: list[str] | None = None) -> int:
         if regression > limit:
             print(f"error: {label} {regression:.1f}% exceeds {limit:.1f}%", file=sys.stderr)
             failed = True
+    for name, limit in (("--fail-stage-ms", args.fail_stage_ms), ("--fail-stage-percent", args.fail_stage_percent),
+                        ("--fail-cpu-percent", args.fail_cpu_percent)):
+        if limit is not None and limit < 0:
+            print(f"error: {name} must be >= 0", file=sys.stderr)
+            return 2
+    for item in slowed_down(result, args.fail_stage_ms, args.fail_stage_percent, args.stage_floor_ms):
+        print(f"error: {item}", file=sys.stderr)
+        failed = True
+    if args.fail_cpu_percent is not None:
+        for key in ("cpu_ms_per_frame", "main_thread_cpu_ms_per_frame"):
+            row = result["cpu"].get(key)
+            if row and (row["change_percent"] or 0.0) > args.fail_cpu_percent:
+                print(f"error: {key} {row['base']:.3f} -> {row['candidate']:.3f} "
+                      f"({row['change_percent']:+.1f}%, over {args.fail_cpu_percent:.1f}%)", file=sys.stderr)
+                failed = True
     return 1 if failed else 0
 
 

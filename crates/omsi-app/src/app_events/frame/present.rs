@@ -25,11 +25,7 @@ pub(super) fn lighting(
             dt * crate::app_impl::time_speed(cx.common.settings, cx.net) as f32
         };
         let rate = precip_of(w).1;
-        // the snow cover that thawed since the last frame leaves its water on the road: the
-        // cover `Rain::tick` advanced, so the road's water matches the snow that is drawn
-        let melt = cx.weather.rain.take_melted();
-        let air = DryingAir::of(w, daylight.altitude_deg);
-        *cx.weather.wetness = road_wetness(rate, secs as f64, *cx.weather.wetness, &air, melt);
+        *cx.weather.wetness = road_wetness(rate, secs as f64, *cx.weather.wetness);
         // (once every ten seconds of the game's time)
         static LOGGED: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(i64::MIN);
         let tens = (cx.clock.clock.time / 10.0).floor() as i64;
@@ -37,13 +33,10 @@ pub(super) fn lighting(
             && LOGGED.swap(tens, std::sync::atomic::Ordering::Relaxed) != tens
         {
             log::info!(
-                "road wetness {:.3} (rain {rate:.2}, melt {melt:.4}; dries in {:.0} s: {:.1} °C, {:.1} g/m³, wind {:.1} m/s, sun {:.2})",
+                "road wetness {:.3} (rain {rate:.2}, {:.1} °C; a soaked road dries in {:.0} s)",
                 *cx.weather.wetness,
-                1.0 / air.drying_rate().max(1e-9),
-                air.temp,
-                air.abs_hum,
-                air.wind,
-                air.sun
+                w.temp.0,
+                crate::weather_setup::DRYING_SECS
             );
         }
     }
@@ -298,7 +291,6 @@ impl App {
         // no frames on macOS. OMSI_RENDER_OCCLUDED=1 draws them into a texture
         // of the window's size anyway and waits for the GPU as a present would,
         // so frame times can be measured with the window out of sight.
-        let __t = Instant::now();
         // OMSI_HIDE_WINDOW=from,to: treat the window as hidden between these
         // seconds of the session (the frame is acquired and dropped unshown), to
         // check the hidden-window path without covering the window by hand
@@ -309,6 +301,15 @@ impl App {
         let hidden_now = hide_test
             .map(|(a, b)| (a..b).contains(&self.started.elapsed().as_secs_f32()))
             .unwrap_or(false);
+        if omsi_cfg::flags::OMSI_PROFILE_PRIOR_GPU_WAIT.is_set() {
+            let start = Instant::now();
+            let _ = omsi_render::wait_gpu(&r.device, None);
+            self.perf.profile.add(
+                crate::profile_keys::ProfKey::PriorGpuWait,
+                start.elapsed().as_secs_f64(),
+            );
+        }
+        let acquire_start = Instant::now();
         let acquired = match s.acquire() {
             omsi_render::Acquired::Success(_) | omsi_render::Acquired::Suboptimal(_)
                 if hidden_now =>
@@ -317,6 +318,7 @@ impl App {
             }
             other => other,
         };
+        let acquire_secs = acquire_start.elapsed().as_secs_f64();
         let (frame, stand_in) = match acquired {
             omsi_render::Acquired::Success(frame) | omsi_render::Acquired::Suboptimal(frame) => {
                 (Some(frame), None)
@@ -362,10 +364,9 @@ impl App {
             }
             _ => (None, None),
         };
-        self.perf.profile.add(
-            crate::profile_keys::ProfKey::Acquire,
-            __t.elapsed().as_secs_f64(),
-        );
+        self.perf
+            .profile
+            .add(crate::profile_keys::ProfKey::Acquire, acquire_secs);
         if frame.is_none() {
             self.gfx.hidden_frames += 1;
         }
@@ -601,6 +602,12 @@ impl App {
         } else {
             panel_cams.clear();
         }
+        r.begin_mirror_visibility_frame(
+            s.config.width,
+            s.config.height,
+            !vr_active && !self.settings.triple.enabled && self.settings.mirror_size != 0,
+            lighting,
+        );
         let every_frame = self.settings.mirror_hud_every_frame;
         let (skip, on_screen): (&[usize], &[usize]) = if every_frame {
             (&panel_cams, &[])
@@ -878,6 +885,12 @@ impl App {
         } else {
             max_fps
         };
+        let cooling = if self.settings.thermal_guard {
+            crate::thermal::limits()
+        } else {
+            None
+        };
+        let max_fps = crate::thermal::cap_fps(max_fps, cooling);
         #[cfg(windows)]
         let vr_active = self.xr.vr.is_some();
         #[cfg(not(windows))]
@@ -888,6 +901,7 @@ impl App {
         // frame slept past one and waited for the next, two refreshes for one frame.
         let vsync_paces = presented
             && asked == 0
+            && cooling.is_none()
             && self.gfx.surface.as_ref().is_some_and(|s| {
                 matches!(
                     s.config.present_mode,

@@ -48,29 +48,9 @@ impl App {
         // summary, the personnel file and the LAN goodbye are not lost
         // the card ran out of memory: fewer textures (the finest levels of the far
         // ones go), before the driver gives the device up
-        let settling = self
-            .perf
-            .texture_cut_at
-            .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2));
-        if self
-            .renderer
-            .as_ref()
-            .is_some_and(|r| r.take_out_of_memory())
-            && !settling
-        {
-            if let Some(w) = self.world.as_ref() {
-                self.perf.texture_cut_at = Some(Instant::now());
-                let now = w.texture_budget_bytes();
-                let less = if now == 0 {
-                    600_000_000
-                } else {
-                    (now * 3 / 5).max(300_000_000)
-                };
-                w.set_texture_budget(less);
-                log::warn!(
-                    "the graphics card ran out of memory: textures kept to {:.0} MB from now on",
-                    less as f64 / 1e6
-                );
+        if let (Some(r), Some(w)) = (self.renderer.as_mut(), self.world.as_ref()) {
+            if crate::memory::react_to_out_of_memory(w, r, &mut self.perf.texture_cut_at) {
+                r.trim_idle_render_targets();
             }
         }
         if let Some(why) = self.renderer.as_ref().and_then(|r| r.device_lost()) {
@@ -161,6 +141,7 @@ impl App {
         .sum();
         let wait_this_frame = (waited - self.perf.governor_wait_prev).max(0.0) as f32;
         self.perf.governor_wait_prev = waited;
+        let cooling = self.thermal_ceiling();
         self.optimiser_frame(raw_dt, wait_this_frame);
         if self.perf.total_frames > 60 {
             if raw_dt > 0.05 {
@@ -218,7 +199,10 @@ impl App {
                     .perf
                     .generation_since
                     .is_some_and(|t| t.elapsed().as_secs_f32() >= GENERATION_SETTLE);
-                if self.perf.generation_too_slow < GENERATION_SLOW_READINGS && settled {
+                if self.perf.generation_too_slow < GENERATION_SLOW_READINGS
+                    && settled
+                    && cooling.is_none()
+                {
                     self.perf.generation_too_slow = if fps < 30.0 {
                         self.perf.generation_too_slow + 1
                     } else {
@@ -235,14 +219,16 @@ impl App {
                         ));
                     }
                 }
-                let free = self.settings.scene_render_scale() <= 0.0
+                // Do not interpret a deliberate thermal frame cap as GPU overload.
+                let free = cooling.is_none()
+                    && self.settings.scene_render_scale() <= 0.0
                     && (self.settings.max_fps == 0 || self.settings.max_fps >= 50)
                     && !omsi_cfg::flags::OMSI_FIXED_SCALE.is_set()
                     && !self.optimiser_holds_frame_rate();
                 if let Some(r) = self
                     .renderer
                     .as_mut()
-                    .filter(|r| !free && r.dynamic_scale() < 1.0)
+                    .filter(|r| !free && cooling.is_none() && r.dynamic_scale() < 1.0)
                 {
                     r.set_dynamic_scale(1.0);
                     log::info!(
@@ -405,5 +391,24 @@ impl App {
             return false;
         }
         true
+    }
+
+    /// The limits the device's heat sets this frame (none with the thermal guard switched
+    /// off), the 3D picture's thermal ceiling handed to the renderer.
+    fn thermal_ceiling(&self) -> Option<crate::thermal::Limits> {
+        let cooling = if self.settings.thermal_guard {
+            crate::thermal::limits()
+        } else {
+            None
+        };
+        if let Some(r) = self.renderer.as_ref() {
+            let scale = if omsi_cfg::flags::OMSI_FIXED_SCALE.is_set() {
+                1.0
+            } else {
+                cooling.map_or(1.0, |l| l.scale)
+            };
+            r.set_thermal_scale(scale);
+        }
+        cooling
     }
 }

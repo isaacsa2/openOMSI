@@ -168,6 +168,20 @@ percentiles, every stage in milliseconds, CPU time per frame).
 | `BENCH_TRAFFIC=<n>` | Traffic density (default 30) |
 | `BENCH_TIME=<HH:MM>` | Time of day (default 08:00) |
 
+To hold a change to its base stage by stage, so that no CPU stage and no GPU pass ends up slower
+than on `main`, add the gates (they fail with the stage named and its two times):
+
+```bash
+scripts/compare-performance.py /tmp/bench/main.json /tmp/bench/pr.json \
+  --fail-stage-ms 0.25 --fail-stage-percent 10 --stage-floor-ms 0.5 --fail-cpu-percent 5
+```
+
+`--fail-stage-ms` fails any stage or GPU pass more than that many milliseconds slower;
+`--fail-stage-percent` any one taking at least `--stage-floor-ms` on the base (below it a
+percentage is noise) that much slower; `--fail-cpu-percent` more CPU time a frame, over all threads
+or on the main thread. The report also lists the GPU passes and the CPU columns. Both runs must
+come from one machine, the same scene and the same frame cap.
+
 > **Tip:** Stage times hold still between runs far better than frame times. Still take several
 > runs of each binary, on one machine, and compare the medians.
 

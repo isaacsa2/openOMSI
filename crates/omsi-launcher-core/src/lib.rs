@@ -3497,7 +3497,7 @@ fn passenger_defaults(v: &mut Value) {
     v["passenger_full_bus_reaction"] = json!(false);
     v["pax_short_rides_stand"] = json!(false);
     // (#4014: the riders' weight on the bus's physics, off by default)
-    v["passenger_mass"] = json!(false);
+    v["passenger_mass"] = json!(true);
     v["passenger_weight_kg"] = json!(75.0);
     v["passenger_weight_fixed"] = json!(false);
     v["passenger_weight_spread"] = json!(0.0);
@@ -3577,7 +3577,7 @@ fn display_defaults(v: &mut Value) {
 }
 
 pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
-    let mut v = json!({ "msaa": 2, "anisotropy": 8, "ssao": true, "shadows": true, "shadow_size": 2048, "navigator": true, "ui_opacity": 0.85, "navigator_corner": "bottom-left", "boarding": "auto", "detail_textures": true, "exact_fare": true, "enhanced": false, "graphics": "vanilla_plus", "fullscreen": false, "vsync": true, "volume": 0.6, "drive_keys": "simple", "shortcuts": "", "render_scale": "auto", "view_distance": "auto", "language": "ENG", "video_memory": 0, "texture_compression": true, "gpu_texture_compression": true, "chat": true, "tooltips": true, "name_tags": true, "show_fps": false, "clouds": true, "cloud_quality": "high", "rain_quality": "high", "pax_density": 1.0, "vol_ai": 1.0, "vol_scenery": 1.0, "ambient": true, "vol_ambient": 0.8, "mirror_size": 256, "doppler": true, "driver": true, "max_fps": 0, "min_obj_size": 0.013, "max_obj_dist": "auto" });
+    let mut v = json!({ "msaa": 2, "anisotropy": 8, "ssao": true, "shadows": true, "shadow_size": 2048, "navigator": true, "ui_opacity": 0.85, "navigator_corner": "bottom-left", "boarding": "auto", "detail_textures": true, "exact_fare": true, "enhanced": false, "graphics": "vanilla_plus", "fullscreen": false, "vsync": true, "thermal_guard": true, "volume": 0.6, "drive_keys": "simple", "shortcuts": "", "render_scale": "auto", "view_distance": "auto", "language": "ENG", "video_memory": 0, "texture_compression": true, "gpu_texture_compression": true, "chat": true, "tooltips": true, "name_tags": true, "show_fps": false, "clouds": true, "cloud_quality": "high", "rain_quality": "high", "pax_density": 1.0, "vol_ai": 1.0, "vol_scenery": 1.0, "ambient": true, "vol_ambient": 0.8, "mirror_size": 256, "doppler": true, "driver": true, "max_fps": 0, "min_obj_size": 0.013, "max_obj_dist": "auto" });
     v["rear_door_boarding"] = json!(false);
     // (#2037: five speakers for the [3d] sounds - set apart, the `json!` above is already as
     // deep as the macro may go)
@@ -3685,7 +3685,6 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
         ("collision_vehicles", json!(true)),
         ("collision_objects", json!(true)),
         ("collision_pedestrians", json!(true)),
-        ("realistic_road_physics", json!(false)),
         ("realistic_damage", json!(true)),
         ("head_movement", json!(true)),
         ("driverview_smooth", json!(true)),
@@ -3711,6 +3710,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
         ("time_speed", json!("1")),
         ("time_sync", json!(false)),
         ("metar_sync", json!(false)),
+        ("metar_sun_sync", json!(false)),
         ("metar_station", json!("")),
         ("machine_translation", json!(false)),
         ("shadow_casters", json!("all")),
@@ -3824,6 +3824,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     v["ui_theme"] = json!(ui_theme_from_text(t));
     let mut version = 0;
     let mut graphics: Option<&str> = None;
+    let mut explicit_shadows = false;
     for line in t.lines() {
         let line = line.trim();
         if line.starts_with('#') || line.starts_with(';') {
@@ -3833,6 +3834,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             continue;
         };
         let (k, val) = (setting_key(k), val.trim());
+        explicit_shadows |= k == "shadows";
         let b = |x: &str| matches!(x.to_ascii_lowercase().as_str(), "1" | "true" | "on" | "yes");
         match k.as_str() {
             "pause_quick_actions" | "ui_theme_pack" => v[&k] = json!(val),
@@ -4022,6 +4024,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             | "vr_desktop_mirror"
             | "fullscreen"
             | "vsync"
+            | "thermal_guard"
             | "exact_fare"
             | "detail_textures"
             | "ground_bump"
@@ -4040,7 +4043,6 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             | "collision_vehicles"
             | "collision_objects"
             | "collision_pedestrians"
-            | "realistic_road_physics"
             | "realistic_damage"
             | "head_movement"
             | "driverview_smooth"
@@ -4355,7 +4357,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
                         .parse::<f64>()
                         .ok()
                         .filter(|x| x.is_finite())
-                        .map(|x| x.clamp(0.0, 1.5))
+                        .map(|x| x.clamp(0.0, 2.0))
                         .unwrap_or(1.0)
                 )
             }
@@ -4519,6 +4521,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
             | "get_up"
             | "time_sync"
             | "metar_sync"
+            | "metar_sun_sync"
             | "ui_scale_window"
             | "notes"
             | "notes_driving"
@@ -4659,8 +4662,13 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
     if version == 3 && v["passenger_animation"] == "enhanced" {
         v["passenger_animation"] = json!("original");
     }
-    if version < 5 && v["graphics"] == "vanilla" && v["shadows"] == true {
+    if v["graphics"] == "vanilla" && (version < 5 || !explicit_shadows) {
         v["shadows"] = json!(false);
+    }
+    // before version 6 the launcher wrote `passenger_mass=0` for everybody; OMSI 2 always
+    // weighs the people aboard, so the game reads that as on
+    if version < 6 {
+        v["passenger_mass"] = json!(true);
     }
     v
 }
@@ -4901,11 +4909,11 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
             .unwrap_or("vanilla_plus"),
     );
     let text = format!(
-        "# openOMSI settings (written by the launcher)\nversion=5\nmsaa={}\nanisotropy={}\nssao={}\nshadows={}\nshadow_size={}\nnavigator={}\nui_opacity={}\nnavigator_corner={}\nboarding={}\ndetail_textures={}\nground_bump={}\nexact_fare={}\nenhanced={}\ngraphics={}\nfullscreen={}\nvsync={}\nvolume={}\ndrive_keys={}\nshortcuts={}\nrender_scale={}\nview_distance={}\nlanguage={}\nvideo_memory={}\ntexture_compression={}\nchat={}\ntooltips={}\nname_tags={}\nshow_fps={}\nclouds={}\npax_density={}\nvol_ai={}\nvol_scenery={}\nvol_traction={}\nvol_announce={}\nvol_own_bus={}\nvol_radio={}\nmirror_size={}\ndoppler={}\naudio_surround={}\ndriver={}\nmax_fps={}\nmin_obj_size={}\nmax_obj_dist={}\n",
+        "# openOMSI settings (written by the launcher)\nversion=6\nmsaa={}\nanisotropy={}\nssao={}\nshadows={}\nshadow_size={}\nnavigator={}\nui_opacity={}\nnavigator_corner={}\nboarding={}\ndetail_textures={}\nground_bump={}\nexact_fare={}\nenhanced={}\ngraphics={}\nfullscreen={}\nvsync={}\nvolume={}\ndrive_keys={}\nshortcuts={}\nrender_scale={}\nview_distance={}\nlanguage={}\nvideo_memory={}\ntexture_compression={}\nchat={}\ntooltips={}\nname_tags={}\nshow_fps={}\nclouds={}\npax_density={}\nvol_ai={}\nvol_scenery={}\nvol_traction={}\nvol_announce={}\nvol_own_bus={}\nvol_radio={}\nmirror_size={}\ndoppler={}\naudio_surround={}\ndriver={}\nmax_fps={}\nmin_obj_size={}\nmax_obj_dist={}\n",
         n("msaa", 2),
         n("anisotropy", 8),
         b("ssao", true),
-        b("shadows", true),
+        b("shadows", graphics != "vanilla"),
         n("shadow_size", 2048),
         b("navigator", true),
         f("ui_opacity", 0.85),
@@ -4980,11 +4988,14 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
     } else {
         "dark"
     };
-    let text = format!("{text}ui_theme={ui_theme}\n");
+    let text = format!(
+        "{text}ui_theme={ui_theme}\nthermal_guard={}\n",
+        b("thermal_guard", true)
+    );
     // OMSI's own options (options.cfg): maintenance ([wear_lifespan]), the AI counts and
     // the share of random traffic, the real clock and calendar, collisions, head movement
     let text = format!(
-        "{text}maintenance={}\nai_unsched_factor={}\nai_reaction={}\nai_honk_factor={}\nai_max_scheduled={}\nai_max_parked={}\nai_max_humans={}\nparked_buses_drawn={}\nuse_real_time={}\nuse_real_date={}\nuse_real_year={}\ncollision_vehicles={}\ncollision_objects={}\ncollision_pedestrians={}\nrealistic_road_physics={}\nhead_movement={}\ndriverview_smooth={}\nhands_in_cab={}\ndriver_like_omsi={}\nalt_view={}\nprecision_zoom={}\n",
+        "{text}maintenance={}\nai_unsched_factor={}\nai_reaction={}\nai_honk_factor={}\nai_max_scheduled={}\nai_max_parked={}\nai_max_humans={}\nparked_buses_drawn={}\nuse_real_time={}\nuse_real_date={}\nuse_real_year={}\ncollision_vehicles={}\ncollision_objects={}\ncollision_pedestrians={}\nhead_movement={}\ndriverview_smooth={}\nhands_in_cab={}\ndriver_like_omsi={}\nalt_view={}\nprecision_zoom={}\n",
         n("maintenance", 0).clamp(0, 4),
         n("ai_unsched_factor", 100).clamp(0, 300),
         n("ai_reaction", 100).clamp(25, 200),
@@ -4999,7 +5010,6 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         b("collision_vehicles", true),
         b("collision_objects", true),
         b("collision_pedestrians", true),
-        b("realistic_road_physics", false),
         b("head_movement", true),
         b("driverview_smooth", true),
         b("hands_in_cab", false),
@@ -5105,7 +5115,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         f("led_mips", 1.3).clamp(0.0, 4.0),
         f("night_brightness", 0.0).clamp(0.0, 3.0),
         f("nightmap_glow", 0.0).clamp(0.0, 4.0),
-        f("brightness", 1.0).clamp(0.0, 1.5),
+        f("brightness", 1.0).clamp(0.0, 2.0),
         f("ui_scale", 1.0).clamp(0.5, 2.0),
         b("ui_scale_window", true),
         f("chat_size", 1.0).clamp(0.5, 3.0),
@@ -5485,7 +5495,7 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
     ));
     text.push_str(&format!(
         "passenger_mass={}\npassenger_weight_kg={}\npassenger_weight_fixed={}\npassenger_weight_spread={}\n",
-        b("passenger_mass", false),
+        b("passenger_mass", true),
         f("passenger_weight_kg", 75.0).clamp(20.0, 200.0),
         b("passenger_weight_fixed", false),
         f("passenger_weight_spread", 0.0).clamp(0.0, 50.0)
