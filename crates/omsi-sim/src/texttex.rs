@@ -516,7 +516,21 @@ impl TextTextureState {
 
     /// The picture of `text` in this texture's font, size, colour and placement.
     pub fn image(&self, text: &str) -> Vec<u8> {
-        self.image_with_multiline_alignment(text, omsi_content::font::MultilineAlignment::Automatic)
+        use omsi_content::font::MultilineAlignment;
+        // Hamburg Krueger matrices map fixed UV cells in a larger text texture.
+        // Their scripts use padding to position the destination/line in those cells.
+        // Do not apply the menu-specific trimming heuristic to these known fields.
+        let font = self.def.font.to_ascii_lowercase();
+        let variable = self.def.variable.to_ascii_lowercase();
+        let alignment = if font.starts_with("krueger-font_")
+            && (variable.starts_with("stringoutput_ziel")
+                || variable.starts_with("stringoutput_linie"))
+        {
+            MultilineAlignment::LegacyFixedField
+        } else {
+            MultilineAlignment::Automatic
+        };
+        self.image_with_multiline_alignment(text, alignment)
     }
 
     /// The picture of `text` with an explicit layout for lines separated by `@`.
@@ -719,6 +733,41 @@ mod tests {
             omsi_content::font::MultilineAlignment::SharedOrigin,
         );
         assert_eq!(left(&shared, 1), left(&shared, 3));
+    }
+
+    #[test]
+    fn krueger_fixed_matrix_fields_keep_the_legacy_padded_origin() {
+        let font = Font {
+            name: "krueger-font_klein99".into(),
+            height: 2,
+            gap: 0,
+            chars: vec![omsi_content::font::FontChar {
+                ch: 'A',
+                x0: 0,
+                x1: 4,
+                y: 0,
+            }],
+            ..Default::default()
+        };
+        let pixels = vec![255; 4 * 2 * 4];
+        let atlas = Arc::new(FontAtlas::new(font, 4, 2, pixels.clone(), pixels));
+        let mut state = TextTextureState::new(
+            omsi_model::TextTexture {
+                variable: "stringoutput_ziel1_A".into(),
+                font: "krueger-font_klein99".into(),
+                width: 64,
+                height: 2,
+                ..Default::default()
+            },
+            Some(atlas),
+        );
+        let left = |image: &[u8]| (0..64).find(|&x| image[x * 4 + 3] != 0).unwrap();
+        assert_eq!(left(&state.image("AA        ")), 12);
+        state.def.variable = "stringoutput_linie_A".into();
+        state.def.font = "krueger-font_linie99_FM".into();
+        assert_eq!(left(&state.image("AA        ")), 12);
+        state.def.variable = "menu_text".into();
+        assert_eq!(left(&state.image("AA        ")), 28);
     }
 
     #[test]

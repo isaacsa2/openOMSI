@@ -195,6 +195,8 @@ pub enum MultilineAlignment {
     PerLine,
     /// Use the widest line's origin, preserving indentation between lines.
     SharedOrigin,
+    /// Match the pre-0.3.60 placement of fixed display fields, including trailing padding.
+    LegacyFixedField,
 }
 
 /// A loaded font with its glyph bitmaps, ready to draw text into RGBA images.
@@ -306,7 +308,7 @@ impl FontAtlas {
             if align.orientation != 2 {
                 match multiline {
                     MultilineAlignment::PerLine => {}
-                    MultilineAlignment::SharedOrigin => {
+                    MultilineAlignment::SharedOrigin | MultilineAlignment::LegacyFixedField => {
                         let width = lines
                             .iter()
                             .map(|line| self.text_width(line))
@@ -390,7 +392,8 @@ impl FontAtlas {
         }
         // (a text wider than the texture runs off its edge, as Omsi.exe draws it: the
         // start is not left of the texture and the rest is clipped, 0x5fb79c / 0x5d67bc)
-        self.render_unscaled(text, w, h, full_color, rgb, align)
+        let fixed_field = multiline == MultilineAlignment::LegacyFixedField;
+        self.render_unscaled(text, w, h, full_color, rgb, align, fixed_field)
     }
 
     fn render_unscaled(
@@ -401,11 +404,14 @@ impl FontAtlas {
         full_color: bool,
         rgb: [u8; 3],
         align: TextAlign,
+        fixed_field: bool,
     ) -> Vec<u8> {
         let mut out = vec![0u8; (w * h * 4) as usize];
         let glyph_h = self.font.height.max(1) as i32;
         let y0 = (h as i32 - glyph_h) / 2;
-        self.render_unscaled_at(text, w, h, full_color, rgb, align, y0, None, &mut out);
+        let line_x =
+            fixed_field.then(|| align.offset(w as i32, self.text_width(text), self.font.gap));
+        self.render_unscaled_at(text, w, h, full_color, rgb, align, y0, line_x, &mut out);
         out
     }
 
