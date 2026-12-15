@@ -531,6 +531,7 @@ impl TrafficSim {
     ) -> (Option<f32>, (&'static str, f32)) {
         // (the body this car's plan steps after this: on its way, or free - `AiRules`)
         self.cars[i].body.on_path = !self.rules.free_body;
+        self.cars[i].state.omsi_follow = !self.rules.soft_follow;
         if !self.rules.keep_out_of_scenery {
             // (OMSI 2's base: nothing of the scenery is watched, and nothing stays watched)
             let guard = &mut self.cars[i].guard;

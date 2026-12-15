@@ -134,6 +134,7 @@ Each rule gets a switch. The **OMSI base** column is the switch's setting in the
 |---|---|---|---|
 | Body as a bicycle model with pure pursuit; the planner follows the body | `ai_motion`, `body_link` | Moves on its path with a lateral offset | off: on its path |
 | Keeping out of scenery boxes and meshes | `scenery` | No | off |
+| Following by the jerk-limited IDM alone (`soft_follow`) | `AiState::command` | Speed that stops 1 m short of the free distance, the gap stretched by the lead's speed (`omsi_speed`) | off: OMSI's cap |
 | Passing on the other half of the road | `lateral::plan_pass` | No | off |
 | Going round something standing, on the other half | `lateral::plan_bypass` | Only a change to the parallel path | lane beside only |
 | Swerving round a car at the kerb | `lateral::set_in_lane` (`kerb_swerve`) | No | off |

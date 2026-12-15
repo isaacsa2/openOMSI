@@ -16,6 +16,10 @@ pub struct AiRules {
     /// short of them, or nudges round them (`scenery`). OMSI 2's AI keeps to its paths and
     /// knows nothing of the scenery.
     pub keep_out_of_scenery: bool,
+    /// The following is the jerk-limited Intelligent Driver Model alone (`AiState::command`).
+    /// Off: OMSI 2's speed law caps it, the speed that stops the car a metre short of the
+    /// gap it has, stretched by how slowly it closes on the vehicle ahead (`omsi_speed`).
+    pub soft_follow: bool,
 }
 
 impl AiRules {
@@ -23,22 +27,25 @@ impl AiRules {
     pub const OMSI: AiRules = AiRules {
         free_body: false,
         keep_out_of_scenery: false,
+        soft_follow: false,
     };
     /// Every rule openOMSI has: the traffic as it was before the OMSI base.
     pub const OPENOMSI: AiRules = AiRules {
         free_body: true,
         keep_out_of_scenery: true,
+        soft_follow: true,
     };
 }
 
 /// The rules by their names in the settings (`ai_rules`), in the order they are written.
-const NAMES: [&str; 2] = ["free_body", "scenery"];
+const NAMES: [&str; 3] = ["free_body", "scenery", "soft_follow"];
 
 impl AiRules {
     fn slot(&mut self, k: usize) -> &mut bool {
         match k {
             0 => &mut self.free_body,
-            _ => &mut self.keep_out_of_scenery,
+            1 => &mut self.keep_out_of_scenery,
+            _ => &mut self.soft_follow,
         }
     }
 
@@ -82,6 +89,13 @@ mod tests {
         for r in [AiRules::OMSI, AiRules::OPENOMSI, one] {
             assert_eq!(AiRules::parse(&r.text()), r);
         }
-        assert_eq!(AiRules::parse("free_body,scenery").text(), "all");
+        assert_eq!(
+            AiRules::parse("free_body,scenery").text(),
+            "free_body,scenery"
+        );
+        assert_eq!(
+            AiRules::parse("soft_follow,free_body,scenery").text(),
+            "all"
+        );
     }
 }

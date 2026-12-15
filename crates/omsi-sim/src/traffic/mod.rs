@@ -13,6 +13,8 @@ mod ai_state;
 mod chain_load;
 mod extend;
 mod lane;
+mod lead;
+pub use lead::{Lead, OMSI_START_ROOM, OMSI_STOP_SHORT, arrival_time, omsi_free, omsi_speed};
 mod lights;
 mod network;
 mod rail_points;
@@ -28,8 +30,8 @@ pub mod way;
 use ai_state::smooth01;
 pub use ai_state::{
     AiState, BODY_MAX_LEAD, BODY_SLACK, BodyLink, EMERGENCY_LIMIT_FACTOR, EMERGENCY_LIMIT_PLUS,
-    Envelope, JERK, LaneChange, Lead, MAX_BRAKE, ORDINARY_BRAKE, SIGNAL_BEFORE_CHANGE,
-    arrival_time, ramp_progress_for,
+    Envelope, JERK, LaneChange, MAX_BRAKE, ORDINARY_BRAKE, SIGNAL_BEFORE_CHANGE,
+    ramp_progress_for,
 };
 pub use chain_load::{LaneLoad, NO_DENSITY_FILL, load_group};
 pub use extend::LINK_TOLERANCE;

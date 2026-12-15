@@ -90,6 +90,8 @@ pub struct AiState {
     pub reaction: f32,
     /// Additional personality setting: how long they wait to honk a horn (relative factor).
     pub honk_factor: f32,
+    /// OMSI 2's speed law on top of the following (`omsi_speed`; `AiRules::soft_follow` off).
+    pub omsi_follow: bool,
     /// From the vehicle's origin (the lane position `s`) to its front and rear bumper (m).
     pub front: f32,
     pub rear: f32,
@@ -197,44 +199,6 @@ pub struct Envelope {
     pub standstill_gap: f32,
     /// s
     pub reaction: f32,
-}
-
-/// What a car keeps its distance to: the gap from its front bumper to the thing (m), how
-/// fast that is moving along the car's way (m/s) and how it is speeding up (m/s²).
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Lead {
-    pub gap: f32,
-    pub speed: f32,
-    pub acc: f32,
-}
-
-impl Lead {
-    /// The nearer (more constraining) of two.
-    pub fn min(a: Option<Lead>, b: Option<Lead>) -> Option<Lead> {
-        match (a, b) {
-            (Some(x), Some(y)) => Some(if y.gap < x.gap { y } else { x }),
-            (x, None) => x,
-            (None, y) => y,
-        }
-    }
-}
-
-/// Seconds a vehicle needs to cover `dist` metres from speed `v`, speeding up at `a` to at
-/// most `v_max` (the earliest it can be there when nothing holds it back).
-pub fn arrival_time(dist: f32, v: f32, a: f32, v_max: f32) -> f32 {
-    if dist <= 0.0 {
-        return 0.0;
-    }
-    let (v, a) = (v.max(0.0), a.max(0.05));
-    let v_max = v_max.max(v).max(0.1);
-    // speeding up to v_max takes (v_max - v) / a seconds and that much road
-    let t_up = (v_max - v) / a;
-    let d_up = (v + v_max) * 0.5 * t_up;
-    if dist <= d_up {
-        (-v + (v * v + 2.0 * a * dist).sqrt()) / a
-    } else {
-        t_up + (dist - d_up) / v_max
-    }
 }
 
 /// How far along its S-curve (smoothstep, 0..1) a car moving back from the lane `side`
@@ -427,6 +391,7 @@ impl AiState {
             accept_gap: 4.0,
             reaction: 0.7,
             honk_factor: 1.0,
+            omsi_follow: false,
             front: 2.5,
             rear: 2.5,
             held: false,
@@ -1316,6 +1281,10 @@ impl AiState {
         self.cmd = acc;
         let v0 = self.speed;
         let mut v1 = (v0 + acc * dt).max(0.0);
+        if self.omsi_follow {
+            let brake = self.ordinary_brake.max(self.decel);
+            v1 = omsi_speed(v0, v1, lead, stop.map(|d| d - self.front), brake);
+        }
         let mut ds = (v0 + v1) * 0.5 * dt;
         if ds > room {
             // (waiting for the body: at its pace)

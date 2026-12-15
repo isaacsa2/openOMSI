@@ -1155,6 +1155,80 @@ mod headless_tests {
     }
 
     #[test]
+    fn on_omsi_2s_rules_a_car_stops_short_of_one_standing_and_follows_one_driving() {
+        let f = Fixture::new();
+        let mut t = traffic(&f, road(&[300.0, 300.0, 300.0]));
+        t.rules = super::rules::AiRules::OMSI;
+        let lead = add_car(&mut t, &f, 0, 150.0, 0x1234_5678);
+        let follow = add_car(&mut t, &f, 0, 20.0, 0x8765_4321);
+        let (a, b) = (
+            t.cars.iter().position(|c| c.id == lead).unwrap(),
+            t.cars.iter().position(|c| c.id == follow).unwrap(),
+        );
+        // (the lead's rear to the follower's front, along their lane)
+        let gap = |t: &TrafficSim| {
+            let (a, b) = (&t.cars[a].state, &t.cars[b].state);
+            a.s - a.rear - b.s - b.front
+        };
+        // the lead stands at s 150 while the follower comes up behind it
+        let mut least = f32::INFINITY;
+        for _ in 0..800 {
+            t.tick(0.05, None);
+            (t.cars[a].state.s, t.cars[a].state.speed) = (150.0, 0.0);
+            least = least.min(gap(&t));
+        }
+        let (stood, still) = (gap(&t), t.cars[b].state.speed);
+        assert!(t.cars[b].state.omsi_follow);
+        assert!(least > 0.5, "the cars came within {least:.2} m");
+        assert!(still < 0.05, "the follower still moves at {still:.2} m/s");
+        assert!((0.9..6.0).contains(&stood), "it stopped {stood:.2} m short");
+        // let go, the lead drives off and the follower after it, never closer than it stood
+        let s0 = t.cars[b].state.odometer;
+        for _ in 0..600 {
+            t.tick(0.05, None);
+            if t.cars[a].state.lane == t.cars[b].state.lane {
+                least = least.min(gap(&t));
+            }
+        }
+        assert!(least > 0.5, "the cars came within {least:.2} m");
+        let moved = t.cars[b].state.odometer - s0;
+        assert!(moved > 100.0, "the follower drove {moved:.1} m");
+    }
+
+    #[test]
+    fn on_omsi_2s_rules_a_car_close_behind_one_that_stops_dead_stops_a_metre_short() {
+        let f = Fixture::new();
+        let mut t = traffic(&f, road(&[600.0, 600.0]));
+        t.rules = super::rules::AiRules::OMSI;
+        let lead = add_car(&mut t, &f, 0, 45.0, 0x1234_5678);
+        let follow = add_car(&mut t, &f, 0, 10.0, 0x8765_4321);
+        let (a, b) = (
+            t.cars.iter().position(|c| c.id == lead).unwrap(),
+            t.cars.iter().position(|c| c.id == follow).unwrap(),
+        );
+        let gap = |t: &TrafficSim| {
+            let (a, b) = (&t.cars[a].state, &t.cars[b].state);
+            a.s - a.rear - b.s - b.front
+        };
+        for _ in 0..300 {
+            t.tick(0.05, None);
+        }
+        // the lead stops dead with the follower 8 m behind it at 45 km/h (the jerk-limited
+        // following alone runs into it: `soft_follow`)
+        let stop = t.cars[a].state.s;
+        t.cars[b].state.s = stop - t.cars[a].state.rear - t.cars[b].state.front - 8.0;
+        t.cars[b].state.speed = 12.5;
+        let mut least = f32::INFINITY;
+        for _ in 0..400 {
+            t.tick(0.05, None);
+            (t.cars[a].state.s, t.cars[a].state.speed) = (stop, 0.0);
+            least = least.min(gap(&t));
+        }
+        assert!(least > 0.9, "the cars came within {least:.2} m");
+        assert!(t.cars[b].state.speed < 0.05);
+    }
+
+    #[test]
     fn a_car_at_a_dead_end_leaves_the_road() {
         let f = Fixture::new();
         let mut t = traffic(&f, road(&[120.0]));
