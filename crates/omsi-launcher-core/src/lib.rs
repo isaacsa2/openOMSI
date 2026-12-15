@@ -4095,7 +4095,7 @@ pub fn settings_from_text_on(text: Option<&str>, phone: bool) -> Value {
                 v[&k] = json!(val.parse::<f64>().map(|x| x.max(-1.0) as i64).unwrap_or(-1))
             }
             "drive_keys" | "shortcuts" | "navigator_corner" | "boarding" | "render_scale"
-            | "pax_voices" => v[&k] = json!(val),
+            | "pax_voices" | "ai_rules" => v[&k] = json!(val),
             "touch_door_mode" => {
                 v[&k] = json!(if val.eq_ignore_ascii_case("direct") {
                     "direct"
@@ -5485,9 +5485,10 @@ pub fn settings_to_text(v: &Value, old: Option<&str>) -> String {
         f("radio_dropouts", 0.0).clamp(0.0, 1.0)
     ));
     text.push_str(&format!(
-        "ai_wait_timed_stops_only={}\nai_never_wait_early={}\ntrip_summary={}\nfull_tank={}\n",
+        "ai_wait_timed_stops_only={}\nai_never_wait_early={}\nai_rules={}\ntrip_summary={}\nfull_tank={}\n",
         b("ai_wait_timed_stops_only", false),
         b("ai_never_wait_early", false),
+        v.get("ai_rules").and_then(|x| x.as_str()).unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ',').collect::<String>(),
         b("trip_summary", true),
         b("full_tank", true)
     ));

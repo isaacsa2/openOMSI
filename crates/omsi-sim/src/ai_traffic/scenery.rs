@@ -529,6 +529,15 @@ impl TrafficSim {
         stop_at: Option<f32>,
         why: (&'static str, f32),
     ) -> (Option<f32>, (&'static str, f32)) {
+        // (the body this car's plan steps after this: on its way, or free - `AiRules`)
+        self.cars[i].body.on_path = !self.rules.free_body;
+        if !self.rules.keep_out_of_scenery {
+            // (OMSI 2's base: nothing of the scenery is watched, and nothing stays watched)
+            let guard = &mut self.cars[i].guard;
+            guard.near.clear();
+            guard.contact = None;
+            return (stop_at, why);
+        }
         let Some(world) = self.occluders.clone() else {
             return (stop_at, why);
         };

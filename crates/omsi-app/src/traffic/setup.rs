@@ -207,6 +207,7 @@ impl Traffic {
             never: settings.ai_never_wait_early,
         };
         sim.reaction_factor = settings.ai_reaction;
+        sim.rules = omsi_sim::ai_traffic::rules::AiRules::parse(&settings.ai_rules);
         sim.honk_factor = settings.ai_honk_factor;
         sim.extended = extended;
         Ok(Traffic::with_sim(sim, root))

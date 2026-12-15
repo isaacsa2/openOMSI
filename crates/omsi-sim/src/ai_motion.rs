@@ -16,6 +16,7 @@ use omsi_vehicle::Vehicle;
 use std::f32::consts::FRAC_PI_2;
 
 mod loose;
+mod on_path;
 
 /// What kind of way the vehicle follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,6 +211,12 @@ pub struct AiBody {
     /// (`drive`): 1, or what a corner caught on something is worked free with
     /// (`ai_traffic::scenery`).
     pub look_scale: f32,
+    /// OMSI 2's way of moving (`AiRules::free_body` off): the rotation point rides on the
+    /// way and the front axle a wheelbase further along it, as Omsi.exe moves an AI vehicle
+    /// along its path with a sideways offset (`TRoadVehicleInst.CalculatePath`, 2.2.032
+    /// 0x7df1f8) - it never cuts a bend or leaves its band. Off: the free bicycle model
+    /// steered by pure pursuit (`drive`).
+    pub on_path: bool,
     /// Longitudinal and lateral acceleration (m/s², forward / right positive).
     pub a_long: f32,
     pub a_lat: f32,
@@ -381,6 +388,7 @@ impl AiBody {
             impact_offset: DVec2::ZERO,
             impact_velocity: DVec2::ZERO,
             loose: false,
+            on_path: false,
             impact_yaw: 0.0,
             impact_yaw_rate: 0.0,
             pitch_deg: 0.0,
@@ -439,7 +447,7 @@ impl AiBody {
         self.last_speed = speed;
         match self.kind {
             MotionKind::Road => {
-                self.drive(dt, speed, way);
+                self.road(dt, speed, way);
                 self.settle(dt, way, ground, contact);
             }
             MotionKind::Rail => self.ride(way),
@@ -510,6 +518,16 @@ impl AiBody {
 
     /// Bicycle model: the rotation point follows the way, the front wheels steer towards a
     /// point further along it (pure pursuit, looking further ahead the faster the car goes).
+    /// A road vehicle's step: on its way as OMSI 2 moves it (`on_path`), else the free body.
+    /// A body knocked loose by a blow is never on its way.
+    fn road(&mut self, dt: f32, speed: f32, way: &dyn Fn(f32) -> DVec3) {
+        if self.on_path && !self.loose {
+            self.track(dt, speed, way);
+        } else {
+            self.drive(dt, speed, way);
+        }
+    }
+
     fn drive(&mut self, dt: f32, speed: f32, way: &dyn Fn(f32) -> DVec3) {
         let target = way(self.rot_long).truncate();
         if !self.started || (target - self.rear).length() > 8.0 {
@@ -894,7 +912,7 @@ impl AiBody {
         let mut best = gap(&body);
         if v < 0.05 {
             for _ in 0..(wait / dt).round() as usize {
-                body.drive(dt, 0.0, way);
+                body.road(dt, 0.0, way);
             }
         }
         // (at most a minute of simulated time: a car that cannot move is not getting past)
@@ -906,7 +924,7 @@ impl AiBody {
             let ds = v * dt;
             x += ds;
             let at = x;
-            body.drive(dt, v, &|d| way(at + d));
+            body.road(dt, v, &|d| way(at + d));
             best = best.min(gap(&body));
         }
         best
@@ -937,7 +955,7 @@ impl AiBody {
             let ds = if x < 20.0 { step } else { 2.0 * step };
             x += ds;
             let at = x;
-            body.drive(ds / v, v, &|d| way(at + d));
+            body.road(ds / v, v, &|d| way(at + d));
             if visit(x, &body) {
                 return;
             }
@@ -1136,7 +1154,7 @@ mod tests {
     }
 
     /// A way: straight north for 50 m, then a right turn of radius `r`.
-    fn bend(r: f64, s: f64) -> DVec3 {
+    pub(super) fn bend(r: f64, s: f64) -> DVec3 {
         if s < 50.0 {
             DVec3::new(0.0, s, 10.0)
         } else {

@@ -47,6 +47,7 @@ mod population_tests;
 pub mod random;
 #[cfg(test)]
 mod request_tests;
+pub mod rules;
 #[cfg(test)]
 mod scenario_tests;
 pub mod scenery;
@@ -133,6 +134,8 @@ pub struct TrafficSim {
     /// of a stop changes to a free neighbouring lane at once, instead of stopping and
     /// letting the bus out (OMSI's behaviour). Off by default.
     pub yield_out_lane_change: bool,
+    /// openOMSI's rules kept on top of OMSI 2's base (`rules`).
+    pub rules: rules::AiRules,
     /// Tiles whose lanes the network has (lanes stay once they are in).
     pub lane_tiles: hashbrown::HashSet<(i32, i32)>,
     /// Counts the times tiles brought their lanes: whoever resolved something against the

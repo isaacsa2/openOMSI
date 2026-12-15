@@ -457,6 +457,8 @@ const gameplay = {
         { type: 'toggle', key: 'ai_wait_timed_stops_only', label: 'Timetable buses ahead of time wait only at timed stops' },
         // (#4557: an early bus blocking a one-way street; the layover and the last stop still hold it)
         { type: 'toggle', key: 'ai_never_wait_early', label: 'Timetable buses ahead of time never wait on their way' },
+        // (docs/AI_RULES.md: OMSI 2's AI as the base, openOMSI's own rules on top of it one by one)
+        { type: 'select', key: 'ai_rules', label: 'AI driving rules', raw: true, options: [['', 'OMSI 2'], ['scenery', 'OMSI 2, keeping out of the scenery'], ['all', 'openOMSI (every rule of its own)']], help: 'OMSI 2: the cars move along their paths as in the original and never cut a corner over the kerb. openOMSI: the cars steer freely and keep out of the map\'s collision boxes, as before' },
       ],
     },
     {
