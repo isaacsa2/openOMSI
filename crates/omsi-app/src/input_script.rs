@@ -971,7 +971,15 @@ impl App {
                     self.game_action("view_set_outside");
                 }
                 _ if bound!("view_free") && self.input.key_left_free(code, "view_set_map") => {
-                    self.game_action("view_set_map");
+                    if self.settings.f4_classic_camera {
+                        // the classic F4: the free camera starts where the current view
+                        // is looking, as before 0.3.62
+                        self.view = "free".into();
+                        self.cam.ego = false;
+                        self.cam.map_camera = None;
+                    } else {
+                        self.game_action("view_set_map");
+                    }
                 }
                 _ if bound!("service") && free!() => {
                     // Shift+U: toggle a bus's service state by itself (start a shut

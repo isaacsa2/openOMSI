@@ -661,6 +661,7 @@ pub(super) fn toggle_now(app: &App, id: &str) -> Option<bool> {
         "snow_cover" => app.session.weather.as_ref().is_some_and(|w| w.snow),
         "snow_road" => app.session.weather.as_ref().is_some_and(|w| w.snow_on_road),
         "camcoll" => s.camera_collision,
+        "f4_classic_camera" => s.f4_classic_camera,
         "steer_look" => s.steer_look,
         "hands_in_cab" => s.hands_in_cab,
         "body_in_cab" => s.body_in_cab,
@@ -1042,6 +1043,13 @@ fn toggle_set_environment_and_graphics(
         "camcoll" => {
             app.settings.camera_collision = on;
             Some(("camera_collision", bit))
+        }
+        "f4_classic_camera" => {
+            app.settings.f4_classic_camera = on;
+            if on {
+                app.cam.map_camera = None;
+            }
+            Some(("f4_classic_camera", bit))
         }
         "steer_look" => {
             app.settings.steer_look = on;

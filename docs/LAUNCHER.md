@@ -484,6 +484,7 @@ automatic steering turn is suppressed while VR or head tracking controls the vie
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Camera collisions (`camera_collision`) | outside view | on |
+| Classic F4 camera (`f4_classic_camera`) | F4 is the free camera flown with WASD and the mouse, as before 0.3.62; off, OMSI 2's map camera, recentred with a right-click | on |
 | Driver at the wheel (`driver`) | outside views | on |
 | Head tracking (`head_tracking`) | TrackIR / opentrack, natively | off |
 | Head tracking with (`head_tracking_source`) | Automatic, Tobii eye tracker, opentrack (UDP 4242) | Automatic |

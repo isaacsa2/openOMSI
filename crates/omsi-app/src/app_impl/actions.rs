@@ -295,26 +295,35 @@ impl App {
             }
             "view_set_map" => {
                 // OMSI's map view (F4) is a camera flown over the map; the city map of the
-                // navigator stays on Shift+M. Use the outside view mode so WASD does not
-                // fly the camera, matching OMSI 2's F4 behaviour. Store the map camera
-                // position so it survives the outside-camera rebuild in camera_look. From the
-                // F3 outside view too: the map camera is what tells F4 from F3 (F3 has none,
-                // and keeps its right-button zoom).
-                if let (Some(cam), Some(p)) = (self.camera.as_mut(), self.player.as_ref()) {
-                    let h = (p.vehicle.heading as f32).to_radians();
-                    cam.position = p.vehicle.position
-                        + glam::DVec3::new(
-                            -(h.sin() as f64) * 25.0,
-                            -(h.cos() as f64) * 25.0,
-                            30.0,
-                        );
-                    cam.yaw = p.vehicle.heading as f32;
-                    cam.pitch = -45.0;
-                    self.cam.map_camera = Some(cam.clone());
+                // navigator stays on Shift+M. With `f4_classic_camera` (the default) it is
+                // the free camera of before 0.3.62, flown with WASD and the mouse; without
+                // it, the outside view mode with a stored map camera, as OMSI 2's F4 (WASD
+                // does not fly it, right-click recentres it, #4933). The stored position
+                // survives the outside-camera rebuild in camera_look, and is what tells F4
+                // from F3 there (F3 has none, and keeps its right-button zoom).
+                let classic = self.settings.f4_classic_camera;
+                if !classic || self.view != "free" {
+                    if let (Some(cam), Some(p)) = (self.camera.as_mut(), self.player.as_ref()) {
+                        let h = (p.vehicle.heading as f32).to_radians();
+                        cam.position = p.vehicle.position
+                            + glam::DVec3::new(
+                                -(h.sin() as f64) * 25.0,
+                                -(h.cos() as f64) * 25.0,
+                                30.0,
+                            );
+                        cam.yaw = p.vehicle.heading as f32;
+                        cam.pitch = -45.0;
+                        if !classic {
+                            self.cam.map_camera = Some(cam.clone());
+                        }
+                    }
                 }
-                // (no bus to fly over - a spectator, a dedicated server's view: the free camera,
-                // from where the view is looking, as before)
-                self.view = if self.player.is_some() {
+                if classic {
+                    self.cam.map_camera = None;
+                }
+                // (no bus to fly over - a spectator, a dedicated server's view: the free
+                // camera, from where the view is looking, either way)
+                self.view = if !classic && self.player.is_some() {
                     "outside".into()
                 } else {
                     "free".into()
@@ -887,6 +896,8 @@ mod flash_action_tests {
 #[cfg(test)]
 mod map_view_tests {
     fn app(with_bus: bool) -> crate::App {
+        // (the parity map camera of #4933; the classic free camera is the default and
+        // has its own test below)
         let mut app = crate::assemble_app(
             <crate::cli::Args as clap::Parser>::parse_from(["openomsi"]),
             Default::default(),
@@ -895,6 +906,7 @@ mod map_view_tests {
             let vehicle = crate::schedule::tests::script_test_vehicle("", "", "");
             app.player = Some(crate::spawn::test_player(vehicle, vec![]));
         }
+        app.settings.f4_classic_camera = false;
         app.camera = Some(omsi_render::Camera {
             position: glam::DVec3::ZERO,
             yaw: 0.0,
@@ -933,6 +945,17 @@ mod map_view_tests {
         app.game_action("view_toggle_viewpoint");
         assert_eq!(app.view, "outside");
         assert!(app.cam.map_camera.is_some(), "from F3 the cycle goes to F4");
+    }
+
+    #[test]
+    fn classic_f4_is_the_free_camera_by_default() {
+        let mut app = app(true);
+        app.settings.f4_classic_camera = true;
+        app.game_action("view_set_map");
+        assert_eq!(app.view, "free");
+        assert!(app.cam.map_camera.is_none(), "no map camera in classic F4");
+        app.game_action("view_toggle_viewpoint");
+        assert_eq!(app.view, "driver", "the cycle goes on from classic F4");
     }
 
     #[test]

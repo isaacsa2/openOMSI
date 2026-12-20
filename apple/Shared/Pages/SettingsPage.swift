@@ -331,6 +331,7 @@ struct SettingsPage: View {
     private var outside: some View {
         Card("Outside views") {
             SettingToggle(label: "Camera collisions (outside view)", key: "camera_collision", fallback: true)
+            SettingToggle(label: "Classic F4 camera", key: "f4_classic_camera", fallback: true)
             SettingToggle(label: "Driver at the wheel (outside views)", key: "driver", fallback: true)
             if !phone {
                 SectionTitle("Head tracking").padding(.top, 8)

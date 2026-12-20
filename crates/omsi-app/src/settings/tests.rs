@@ -1471,6 +1471,26 @@ fn the_arrows_view_staying_is_on_at_first_and_kept() {
     }
 }
 
+/// The classic F4 camera is on at first (the free camera of before 0.3.62, #5011) and an
+/// explicit choice of the parity map camera survives both settings files.
+#[test]
+fn the_classic_f4_camera_is_on_at_first_and_kept() {
+    assert!(super::Settings::default().f4_classic_camera);
+    assert!(super::Settings::from_text("").f4_classic_camera);
+    let launcher = omsi_launcher_lib::settings_from_text(None);
+    assert_eq!(launcher["f4_classic_camera"], true);
+    for classic in [false, true] {
+        let text = format!("f4_classic_camera={}\n", classic as u8);
+        let s = super::Settings::from_text(&text);
+        assert_eq!(s.f4_classic_camera, classic);
+        assert_eq!(super::Settings::from_text(&s.to_text()).f4_classic_camera, classic);
+        let launcher = omsi_launcher_lib::settings_from_text(Some(&text));
+        assert_eq!(launcher["f4_classic_camera"], classic);
+        let text = omsi_launcher_lib::settings_to_text(&launcher, None);
+        assert_eq!(super::Settings::from_text(&text).f4_classic_camera, classic);
+    }
+}
+
 /// The mirror panels following the indicators (#3292) are off at first and kept through the
 /// game's and the launcher's files.
 #[test]

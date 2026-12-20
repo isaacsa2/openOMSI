@@ -309,6 +309,7 @@ const camera = {
       title: 'Outside views',
       rows: [
         { type: 'toggle', key: 'camera_collision', label: 'Camera collisions (outside view)' },
+        { type: 'toggle', key: 'f4_classic_camera', label: 'Classic F4 camera', help: 'F4 is the free camera flown with WASD and the mouse, as before 0.3.62. Off, it is OMSI 2\'s map camera: WASD does not fly it and a right-click recentres it' },
         { type: 'toggle', key: 'driver', label: 'Driver at the wheel (outside views)' },
         { type: 'section', title: 'Head tracking' },
         { type: 'toggle', key: 'head_tracking', label: 'Head tracking (native TrackIR / OpenTrack)' },
