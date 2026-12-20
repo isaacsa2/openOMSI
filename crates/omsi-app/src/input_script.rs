@@ -952,11 +952,8 @@ impl App {
                     self.service_msg = Some((msg, 3.0));
                 }
             }
-            // (F1-F4 where keyboard.cfg has no view keys; a key the player gave to
-            // something else, or a view key moved elsewhere, leaves them alone, #701)
+            // (F1-F4, no view keys in keyboard.cfg and a free key, #701: `game_action`)
             match code {
-                // (the same actions as a controller's or the plugins' view keys: F4 sets the
-                // map camera, the others leave it - `game_action`)
                 _ if bound!("view_driver") && self.input.key_left_free(code, "view_set_driver") => {
                     self.game_action("view_set_driver");
                 }
@@ -972,11 +969,8 @@ impl App {
                 }
                 _ if bound!("view_free") && self.input.key_left_free(code, "view_set_map") => {
                     if self.settings.f4_classic_camera {
-                        // the classic F4: the free camera starts where the current view
-                        // is looking, as before 0.3.62
-                        self.view = "free".into();
-                        self.cam.ego = false;
-                        self.cam.map_camera = None;
+                        (self.view, self.cam.ego, self.cam.map_camera) =
+                            ("free".into(), false, None);
                     } else {
                         self.game_action("view_set_map");
                     }

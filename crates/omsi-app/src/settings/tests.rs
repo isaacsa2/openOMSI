@@ -1442,52 +1442,39 @@ fn the_arrows_view_staying_is_on_at_first_and_kept() {
     let defaults = super::Settings::default();
     assert!(!defaults.arrows_switch_cams);
     assert!(defaults.arrow_look_stays);
+    assert!(defaults.f4_classic_camera);
     let missing = super::Settings::from_text("");
     assert!(!missing.arrows_switch_cams);
     assert!(missing.arrow_look_stays);
+    assert!(missing.f4_classic_camera);
     let launcher = omsi_launcher_lib::settings_from_text(None);
     assert_eq!(launcher["arrows_switch_cams"], false);
     assert_eq!(launcher["arrow_look_stays"], true);
+    assert_eq!(launcher["f4_classic_camera"], true);
     let text = omsi_launcher_lib::settings_to_text(&serde_json::json!({}), None);
     let saved = super::Settings::from_text(&text);
     assert!(!saved.arrows_switch_cams);
     assert!(saved.arrow_look_stays);
     for (switch, stays) in [(false, false), (false, true), (true, false), (true, true)] {
+        // (`stays` doubles as the classic F4 choice, #5011)
         let text = format!(
-            "arrows_switch_cams={}\narrow_look_stays={}\n",
-            switch as u8, stays as u8
+            "arrows_switch_cams={}\narrow_look_stays={}\nf4_classic_camera={}\n",
+            switch as u8, stays as u8, stays as u8
         );
         let s = super::Settings::from_text(&text);
         let saved = super::Settings::from_text(&s.to_text());
         assert_eq!(saved.arrows_switch_cams, switch);
         assert_eq!(saved.arrow_look_stays, stays);
+        assert_eq!(saved.f4_classic_camera, stays);
         let launcher = omsi_launcher_lib::settings_from_text(Some(&text));
         assert_eq!(launcher["arrows_switch_cams"], switch);
         assert_eq!(launcher["arrow_look_stays"], stays);
+        assert_eq!(launcher["f4_classic_camera"], stays);
         let text = omsi_launcher_lib::settings_to_text(&launcher, None);
         let saved = super::Settings::from_text(&text);
         assert_eq!(saved.arrows_switch_cams, switch);
         assert_eq!(saved.arrow_look_stays, stays);
-    }
-}
-
-/// The classic F4 camera is on at first (the free camera of before 0.3.62, #5011) and an
-/// explicit choice of the parity map camera survives both settings files.
-#[test]
-fn the_classic_f4_camera_is_on_at_first_and_kept() {
-    assert!(super::Settings::default().f4_classic_camera);
-    assert!(super::Settings::from_text("").f4_classic_camera);
-    let launcher = omsi_launcher_lib::settings_from_text(None);
-    assert_eq!(launcher["f4_classic_camera"], true);
-    for classic in [false, true] {
-        let text = format!("f4_classic_camera={}\n", classic as u8);
-        let s = super::Settings::from_text(&text);
-        assert_eq!(s.f4_classic_camera, classic);
-        assert_eq!(super::Settings::from_text(&s.to_text()).f4_classic_camera, classic);
-        let launcher = omsi_launcher_lib::settings_from_text(Some(&text));
-        assert_eq!(launcher["f4_classic_camera"], classic);
-        let text = omsi_launcher_lib::settings_to_text(&launcher, None);
-        assert_eq!(super::Settings::from_text(&text).f4_classic_camera, classic);
+        assert_eq!(saved.f4_classic_camera, stays);
     }
 }
 

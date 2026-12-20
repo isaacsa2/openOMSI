@@ -1046,9 +1046,7 @@ fn toggle_set_environment_and_graphics(
         }
         "f4_classic_camera" => {
             app.settings.f4_classic_camera = on;
-            if on {
-                app.cam.map_camera = None;
-            }
+            app.cam.map_camera = app.cam.map_camera.take().filter(|_| !on);
             Some(("f4_classic_camera", bit))
         }
         "steer_look" => {
