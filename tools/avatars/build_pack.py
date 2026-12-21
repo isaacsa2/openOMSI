@@ -19,8 +19,10 @@ from PIL import Image
 
 RAW = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/"
 
-# Not seen on a city's buses: firefighters in turnout gear, soldiers in combat dress, riot
-# police, surgeons in masks and gowns, people in swimwear.
+# Pack V3, everyday filter: only casual adults, children and plausible commuting
+# professions. Out: firefighters, soldiers, tactical police, surgeons, pilots, chefs,
+# party dress, swimwear, referee kits, full burqa and regional traditional dress, and
+# near-duplicate construction overalls (four variants are kept).
 EXCLUDE = {
     "Fire_Female_01", "Fire_Female_02", "Fire_Female_03",
     "Fire_Male_01", "Fire_Male_02", "Fire_Male_03", "Fire_Male_04", "Fire_Male_05", "Fire_Male_06", "Fire_Male_07",
@@ -29,6 +31,14 @@ EXCLUDE = {
     "Police_Female_01", "Police_Male_02",
     "Medical_Male_04", "Medical_Male_05",
     "Sports_Female_01", "Sports_Male_01",
+    "Female_Adult_10", "Female_Adult_16", "Female_Party_01", "Female_Party_02",
+    "Male_Adult_15", "Male_Adult_19", "Male_Adult_21",
+    "Chef_Female_01",
+    "Construction_Male_02", "Construction_Male_03", "Construction_Male_04",
+    "Construction_Male_05", "Construction_Male_06",
+    "Pilot_Female_01", "Pilot_Female_02", "Pilot_Male_01", "Pilot_Male_02", "Pilot_Male_03",
+    "Police_Male_03", "Police_Male_04", "Police_Male_05", "Police_Male_06", "Police_Male_07",
+    "Sports_Male_02", "Sports_Male_03",
 }
 
 CLIPS = {
@@ -102,7 +112,7 @@ def main():
         if len(parts) < 5:
             continue
         avatars.setdefault((parts[2], parts[3]), []).append(p)
-    pack = {"version": 2, "source": "https://github.com/microsoft/Microsoft-Rocketbox", "license": "MIT", "avatars": []}
+    pack = {"version": 3, "source": "https://github.com/microsoft/Microsoft-Rocketbox", "license": "MIT", "avatars": []}
     old = {}
     if os.path.exists(os.path.join(out, "pack.json")):
         old = {a["id"]: a for a in json.load(open(os.path.join(out, "pack.json")))["avatars"]}

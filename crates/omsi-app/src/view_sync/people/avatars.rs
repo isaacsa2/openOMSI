@@ -168,11 +168,9 @@ pub(super) fn clip_pose(
 
 fn weight(id: &str) -> usize {
     match id {
-        "Female_Adult_06" | "Female_Adult_10" | "Female_Adult_16" | "Female_Child_02"
-        | "Male_Adult_15" | "Male_Adult_19" | "Male_Adult_21" => 1,
+        "Female_Adult_06" | "Female_Child_02" => 1,
         _ if id.contains("_Adult_") || id.contains("_Child_") => 10,
         _ if id.starts_with("Business_") => 4,
-        _ if id.starts_with("Female_Party_") => 2,
         _ => 1,
     }
 }
@@ -556,10 +554,17 @@ mod tests {
         assert_eq!(super::weight("Female_Adult_01"), 10);
         assert_eq!(super::weight("Male_Child_01"), 10);
         assert_eq!(super::weight("Female_Child_02"), 1);
-        assert_eq!(super::weight("Male_Adult_19"), 1);
-        assert_eq!(super::weight("Pilot_Male_01"), 1);
+        assert_eq!(super::weight("Police_Male_01"), 1);
+        assert_eq!(super::weight("Construction_Male_01"), 1);
         assert_eq!(super::weight("Construction_Male_03"), 1);
         assert_eq!(super::weight("Business_Female_02"), 4);
+    }
+
+    #[test]
+    fn children_get_child_avatars() {
+        assert_eq!(super::kind_index(true, true), 2);
+        assert_eq!(super::kind_index(false, true), 3);
+        assert_ne!(super::kind_index(true, true), super::kind_index(true, false));
     }
 }
 
