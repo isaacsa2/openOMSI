@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 /// The avatars' archive (a pre-release of the project's own), its SHA-256 and size.
 const PACK_URL: &str =
     "https://github.com/openOMSI-org/openOMSI/releases/download/avatars-3/openOMSI-avatars-3.zip";
-const PACK_SHA256: &str = "28a3b923d1040df3802fb8c4601bbbe57fd3918336bb6621a5433cbb9cd51e92";
-const PACK_BYTES: u64 = 237_887_065;
+const PACK_SHA256: &str = "ef1cb07e7ce5683e778da54104713ae9af33e853e374efaeb2e68b5171436389";
+const PACK_BYTES: u64 = 258_004_504;
 
 /// One avatar of the pack.
 #[derive(Debug, Clone)]

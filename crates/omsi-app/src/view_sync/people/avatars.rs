@@ -168,7 +168,7 @@ pub(super) fn clip_pose(
 
 fn weight(id: &str) -> usize {
     match id {
-        "Female_Adult_06" | "Female_Child_02" => 1,
+        "Female_Adult_06" | "Female_Child_02" | "Female_Child_02_b" | "Female_Child_02_c" => 1,
         _ if id.contains("_Adult_") || id.contains("_Child_") => 10,
         _ if id.starts_with("Business_") => 4,
         _ => 1,
@@ -552,7 +552,7 @@ mod tests {
     #[test]
     fn everyday_avatars_outweigh_uniforms() {
         assert_eq!((super::weight("Female_Adult_01"), super::weight("Male_Child_01")), (10, 10));
-        assert_eq!((super::weight("Female_Child_02"), super::weight("Police_Male_01")), (1, 1));
+        assert_eq!((super::weight("Female_Child_02_b"), super::weight("Police_Male_01")), (1, 1));
         assert_eq!(super::weight("Construction_Male_01"), 1);
         assert_eq!(super::weight("Construction_Male_03"), 1);
         assert_eq!(super::weight("Business_Female_02"), 4);
