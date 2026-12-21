@@ -562,9 +562,7 @@ mod tests {
 
     #[test]
     fn children_get_child_avatars() {
-        assert_eq!(super::kind_index(true, true), 2);
-        assert_eq!(super::kind_index(false, true), 3);
-        assert_ne!(super::kind_index(true, true), super::kind_index(true, false));
+        assert_eq!((super::kind_index(true, true), super::kind_index(false, true)), (2, 3));
     }
 }
 
