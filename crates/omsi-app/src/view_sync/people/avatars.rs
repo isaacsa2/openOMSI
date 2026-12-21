@@ -565,7 +565,6 @@ mod tests {
         assert_eq!((super::kind_index(true, true), super::kind_index(false, true)), (2, 3));
     }
 }
-
 #[cfg(test)]
 mod speech_cache_tests {
     use super::voice_expired;
@@ -583,7 +582,6 @@ mod speech_cache_tests {
         assert!(voice_expired(start, 0, start));
     }
 }
-
 #[cfg(test)]
 mod figure_budget_tests {
     use super::{FIGURES_AHEAD_BYTES, reserve_figure_bytes};
