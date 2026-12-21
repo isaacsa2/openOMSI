@@ -21,7 +21,8 @@ RAW = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/"
 
 # Pack V3, everyday filter: only casual adults, children and plausible commuting
 # professions. Out: firefighters, soldiers, tactical police, surgeons, pilots, chefs,
-# party dress, swimwear, referee kits, full burqa and regional traditional dress, and
+# party dress, swimwear, referee kits, full burqa, regional traditional dress and
+# doctors in lab coats / hospital scrubs (emergency paramedics stay), and
 # near-duplicate construction overalls (four variants are kept).
 EXCLUDE = {
     "Fire_Female_01", "Fire_Female_02", "Fire_Female_03",
@@ -29,6 +30,7 @@ EXCLUDE = {
     "Military_Female_01", "Military_Female_02",
     "Military_Male_01", "Military_Male_02", "Military_Male_03", "Military_Male_04", "Military_Male_05", "Military_Male_06",
     "Police_Female_01", "Police_Male_02",
+    "Medical_Female_01", "Medical_Female_02", "Medical_Male_01", "Medical_Male_03",
     "Medical_Male_04", "Medical_Male_05",
     "Sports_Female_01", "Sports_Male_01",
     "Female_Adult_10", "Female_Adult_16", "Female_Party_01", "Female_Party_02",
