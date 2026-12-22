@@ -866,6 +866,7 @@ impl Offscreen<'_> {
                     .and_then(|p| p.driver.as_ref())
                     .map(|d| d.human_type().def.path.clone()),
                 drawn: true,
+                struggling: false,
             };
             let config = args.lan_config();
             let host = lan::AppLanHost {

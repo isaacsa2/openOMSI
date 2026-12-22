@@ -86,6 +86,7 @@ impl App {
                 .and_then(|p| p.driver.as_ref())
                 .map(|d| d.human_type().def.path.clone()),
             drawn: self.world.is_some() && self.renderer.is_some() && self.scene.is_some(),
+            struggling: self.gfx.sim_view.lan.struggling(),
         };
         let config = self.args.lan_config();
         let host = AppLanHost {
@@ -276,6 +277,15 @@ impl App {
         crate::player_list::tick(self);
         self.tick_voice(dt);
         let tail_ms = phase.elapsed().as_secs_f64() * 1000.0;
+        self.lan_profile([
+            setup_ms,
+            send_ms,
+            world_ms,
+            mirror_audio_ms,
+            receive_ms,
+            apply_ms,
+            tail_ms,
+        ]);
         // Log only pathological stalls: per-frame logging would amplify overload.
         if lan_tick_started.elapsed() >= std::time::Duration::from_secs(1) {
             log::warn!(
@@ -289,6 +299,24 @@ impl App {
                 apply_ms,
                 tail_ms
             );
+        }
+    }
+
+    /// The parts of the `lan` stage (ms: setup, send, shared world, mirror audio, receive,
+    /// apply, admin and voice), for OMSI_PROFILE and the benchmark (`lan.*`).
+    fn lan_profile(&mut self, ms: [f64; 7]) {
+        use crate::profile_keys::ProfKey as K;
+        let keys = [
+            K::LanSetup,
+            K::LanSend,
+            K::LanWorld,
+            K::LanAudio,
+            K::LanReceive,
+            K::LanApply,
+            K::LanTail,
+        ];
+        for (key, ms) in keys.into_iter().zip(ms) {
+            self.perf.profile.add(key, ms / 1000.0);
         }
     }
 
