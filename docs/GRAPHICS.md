@@ -131,8 +131,13 @@ The video memory is left as it is. **Sun shadows** can be changed after any pres
 with them off, the others with them on.
 
 **Optimise for my PC** measures your next drive for about a minute and adjusts the graphics to
-reach the frame rate you aim at (*Automatic* is the screen's rate, or 60 to 144 fps). Your
+reach the frame rate you aim at (*Automatic* is the screen's rate, at most 100 fps; or choose a rate yourself). Your
 settings are saved first; **Restore my previous settings** brings them back.
+
+It also learns from your recent drives: what was slow in rain at night, say, is lowered first, and
+an anti-aliasing level that failed on your PC is not raised again. Each change is listed with its
+reason. When your last two drives of two minutes or more ran at least 20 % under the target, the
+launcher suggests optimising; nothing changes until you agree.
 
 ## Light and shadows
 
@@ -311,13 +316,18 @@ openOMSI download. On Windows with an RTX card:
 3. Press **Install NVIDIA DLSS**.
 
 The launcher downloads NVIDIA's official Streamline SDK 2.14.1 from NVIDIA's GitHub release,
-checks its SHA-256 and each DLL's NVIDIA signature, and installs only `sl.interposer.dll`,
-`sl.common.dll`, `sl.dlss.dll`, `nvngx_dlss.dll` and their licences. It then restarts to show
-DLSS. NVIDIA's runtime still checks the card and driver when it starts.
+checks its SHA-256 and each DLL's NVIDIA signature, and installs only these files and their
+licences:
+
+- for DLSS: `sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll`, `nvngx_dlss.dll`;
+- for its frame generation: `sl.dlss_g.dll`, `nvngx_dlssg.dll`, `sl.reflex.dll`, `sl.pcl.dll`.
+
+It then restarts to show DLSS. An installation from before frame generation runs DLSS; install
+again to add the rest. NVIDIA's runtime still checks the card and driver when it starts.
 
 ### AMD FSR 3
 
-The Windows x64 package includes AMD's four FidelityFX SDK 2.4.0 DLLs, which AMD's licence lists
+The Windows x64 package includes five DLLs of AMD's FidelityFX SDK 2.4.0 (one for frame generation), which AMD's licence lists
 as MIT-licensed. FSR 3 is offered on any vendor's card where the runtime supports it.
 
 ### Licensing
@@ -337,8 +347,20 @@ Mac or on macOS 11 and 12.
 
 ### Frame generation
 
-**Frame generation** (`frame_generation=metalfx`; macOS 26 or newer, with MetalFX upscaling on)
-shows a generated frame between every two drawn ones, so 45 drawn frames a second show as 90.
+**Frame generation** (`frame_generation`) shows generated frames between the drawn ones. The setting
+appears only where one of these can run:
+
+| Choice | Value | Needs |
+| --- | --- | --- |
+| **AMD FSR 3** | `fsr3` | Windows, DirectX 12, FSR 3 or DLSS upscaling |
+| **NVIDIA DLSS 2x, 3x, 4x** | `dlss2x`, `dlss3x`, `dlss4x` | Windows, DirectX 12, DLSS upscaling, an RTX 40 or 50 card (3x and 4x: RTX 50) |
+| **Apple MetalFX** | `metalfx` | macOS 26 or newer, MetalFX upscaling |
+
+All are experimental; NVIDIA's runtime checks the card itself.
+
+#### On a Mac
+
+MetalFX shows a generated frame between every two drawn ones, so 45 drawn frames a second show as 90.
 
 - Motion looks smoother. The controls answer a little later (half a frame) and no faster than
   the drawn frames.
@@ -379,7 +401,7 @@ build). With ANGLE the log names the adapter `ANGLE (…Direct3D11…)`.
   driver's budget. Big maps stay within it through compressed textures and tiles that free
   everything when they unload. OMSI's `texmemlimit` is not read.
 - **Compress textures on loading**: loose pictures compressed to BC1–BC3.
-- **DXT/BC textures stay compressed on the GPU**: off decodes them to RGBA, for a driver that
+- **GPU texture compression**: off decodes them to RGBA, for a driver that
   mishandles block formats, at four to eight times the memory.
 - **View distance**: how far round the camera tiles stay loaded (1200 m by default).
 - **Object distance** and **Small objects**: how far and how small objects are still drawn.
@@ -425,7 +447,8 @@ its first panels.
 
 The panels need the mirrors on (`mirror_size` not 0) and are redrawn at the *Bus mirror refresh*
 rate. **Mirror panels every frame** (`mirror_hud_every_frame`) draws the panels' mirrors every
-frame instead, at the cost of one mirror picture a frame per panel. Panels are not drawn in VR.
+frame instead, at the cost of one mirror picture a frame per panel. **Mirror panels with the
+indicators** (`mirror_hud_blinkers`) shows them only while an indicator flashes. Panels are not drawn in VR.
 
 ## Triple screen and VR
 

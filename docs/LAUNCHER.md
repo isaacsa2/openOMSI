@@ -10,7 +10,7 @@ The menu on the left groups the pages:
 
 | Group | Pages |
 | --- | --- |
-| **Play** | Drive, Depot, Servers, Running games |
+| **Play** | Home, Drive, Depot, Servers, Running games |
 | **Content** | Mods, Plugins, Timetable, Add-ons |
 | **Options** | Settings, Controls, Setup |
 | **Help** | Tutorials, Troubleshooting |
@@ -18,7 +18,8 @@ The menu on the left groups the pages:
 The driver's **Profile** is at the foot of the menu. The arrow at the bottom collapses the menu to
 icons. A folder or a `.zip`, `.7z` or `.rar` dropped on the window is installed as a mod.
 
-The launcher opens on **Drive**, or on **Setup** when it cannot find OMSI 2. While a game runs
+The launcher opens on **Home**, or on **Setup** when it cannot find OMSI 2. On a phone there is no
+Home page: it opens on **Drive**. While a game runs
 and the launcher is not in front, it rests (shows nothing) so that the game has the graphics card
 to itself.
 
@@ -28,9 +29,21 @@ it. Where it is missing, or its window cannot open (no WebView2 on an old Window
 the same page shows over the game's window; iPhone, iPad and the Mac app have a launcher of their
 own (see [iPhone, iPad and Mac](APPLE.md)).
 
+## Home
+
+A large photo with the drive as it stands: the map, the bus, the line and tour, the time and the
+weather. The photo is chosen as the [loading screen](LOADING_SCREEN.md) chooses its own, with its
+author in the corner.
+
+- **Drive** opens the Drive page. **Continue** and **Start the duty** start from here at once.
+- Under the photo: how many maps, buses and lines you have, and shortcuts to the Depot, Servers,
+  Mods, Plugins, Controls and Tutorials pages.
+- **What's new**: the headlines of the installed release; **Show all** opens the full notes.
+- **Graphics**: the quality preset; **More** opens the settings.
+
 ## Drive
 
-The duty is put together here and started. **Settings → General → Launcher layout** chooses how
+The duty is put together here and started. **Settings → General → Interface → Launcher layout** chooses how
 the page is laid out:
 
 | Layout | What it looks like |
@@ -39,12 +52,14 @@ the page is laid out:
 | **Control Room** | everything side by side |
 | **Classic+** | two tabs, time and weather on top |
 | **Classic** | in steps, as before |
+| **openOMSI V2** | a photo with the map and the bus by name, the line and tour under it, the route map and the roadbook beside them, the start bar along the foot |
 
 ### Map and duty
 
 - **Map**: search the installed maps, filtered by *All*, *Starred*, *OMSI 2* or *Mods*. Star a map
-  with the button on its tile to keep it in the *Starred* list, as with a bus. The route map shows
-  roads, stops and entry points.
+  with the button on its tile to keep it in the *Starred* list, as with a bus. Starred maps, and
+  bus models with a starred bus, come first in the pickers. The route map shows roads, stops and
+  entry points.
 - **Timetable** or **Free drive**. With *Timetable*, choose a **Line** (filter by name) and a
   **Tour** of it. Only lines and tours that run on the chosen date are listed; *Show ended tours*
   adds the rest. A tour that does not run on that date says when it runs next, with *Drive it on
@@ -286,6 +301,7 @@ the game reads them when it starts (many also change at once in a running game, 
 **Options**). Keys the page does not manage are kept as they are.
 
 - The search box (`Ctrl+F`) searches all settings, their help and their file keys.
+- Each tab is divided into sections, such as *Display*, *Quality* and *Lighting* under Graphics.
 - Tabs: Graphics, Driving, Camera, Sound, Gameplay, General, AI Lists (not on phones). The
   *Troubleshooting* tab opens the Model test.
 - Rows that do not apply are hidden: Enhanced-only rows in Vanilla, Windows-only rows elsewhere.
@@ -297,7 +313,7 @@ lower graphics defaults (2x MSAA, 4x anisotropic, no ambient occlusion, 1024 sha
 
 ## Graphics settings
 
-**Settings → Graphics**, first column. What each mode and option looks like is explained in
+**Settings → Graphics**. What each mode and option looks like is explained in
 [Graphics](GRAPHICS.md).
 
 | Setting | What it does | Default |
@@ -311,13 +327,15 @@ lower graphics defaults (2x MSAA, 4x anisotropic, no ambient occlusion, 1024 sha
 | Upscaling (`upscaler`) | Standard (Catmull-Rom), AMD FSR 1, and DLSS / FSR 3 / MetalFX where available | Standard |
 | NVIDIA DLSS runtime | Windows with RTX: installs NVIDIA's DLLs after you accept their terms | |
 | Upscaling quality (`upscale_quality`) | DLSS / FSR 3 / MetalFX: Native to Ultra performance | Quality |
-| Frame generation (`frame_generation`) | MetalFX: a generated frame between two drawn ones | Off |
+| Frame generation (`frame_generation`) | generated frames between the drawn ones: AMD FSR 3 or NVIDIA DLSS (Windows, DirectX 12), Apple MetalFX (Mac); shown only where it can run, see [Graphics](GRAPHICS.md#frame-generation) | Off |
 | FSR quality (`fsr_quality`) | FSR 1: Ultra Quality (77 %) to Performance (50 %), Automatic, or the render scale | Quality (67 %) |
 | FSR sharpness (`fsr_sharpness`) | FSR 1's sharpening | 80 % |
+| DLSS sharpness (`dlss_sharpness`) | how much the picture is sharpened after DLSS | 25 % |
 | Render scale (`render_scale`) | draw smaller and upscale: Auto, 100 % to 50 % | Auto |
 | Anisotropic (`anisotropy`) | texture filtering, Off to 16x | 8x |
 | Shadow map (`shadow_size`) | 256 to 4096 | 2048 |
 | Ambient occlusion (`ssao`) | not in Vanilla | on |
+| Lightweight ambient occlusion (`ssao_cheap`) | a cheaper ambient occlusion, not with ray tracing; next start | off |
 | Sun shadows (`shadows`) | all graphics modes: the sun's drawn or ray-traced shadows | on |
 | Shadows cast by (`shadow_casters`) | every solid mesh, or only `[shadow]` meshes as OMSI | every solid mesh |
 | Shadow distance (`shadow_distance`) | how far smaller things cast shadows: normal (140 m), far or farthest (up to 700 m) | normal |
@@ -346,6 +364,7 @@ lower graphics defaults (2x MSAA, 4x anisotropic, no ambient occlusion, 1024 sha
 | Frosted windows (`window_frost`) | frost on the bus's panes in freezing weather; a warm cabin and the defroster clear it | off |
 | Windy trees (`windy_trees`) | foliage sways in the wind | on |
 | Detailed trees (`detailed_trees`) | no streaky leaves close up, shaded crowns | on |
+| Twinkling stars (`stars_twinkle`) | Enhanced: on clear dark nights the stars twinkle, with a shooting star now and then | on |
 | Built-up snow on roads and roofs (`road_snow`) | snow builds up, with ruts and tracks | off |
 | Road dirt on the vehicles (`procedural_dirt`) | Enhanced: road dirt where it lands, washed by rain; off: the bus's own dirt as in OMSI 2 | on |
 
@@ -354,12 +373,14 @@ lower graphics defaults (2x MSAA, 4x anisotropic, no ambient occlusion, 1024 sha
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Fullscreen (`fullscreen`) | | off |
+| Fullscreen resolution (`fullscreen_resolution`) | Mac only: the size the 3D view is drawn at in full screen, scaled to the screen; at once | Automatic |
 | Window size (`resolution`) | Automatic, or 1280 x 720 to 5120 x 1440 (including 3440 x 1440) | Automatic |
 | 16:9 HUD safe area (`hud_safe_area`) | desktop only: centre the interface in a 16:9 area in very wide windows; off: OMSI 2's edge-to-edge layout | off |
 | V-sync (`vsync`) | | on |
 | Simulation on its own thread (`sim_thread`) | | off |
 | Frame limit (`max_fps`) | screen refresh rate, 30 to 144 fps, Unlimited | screen refresh rate |
 | Minimum frame rate (`min_fps`) | Off, 30, 45, 50, 60 fps: under it the game lowers the costly graphics step by step during the drive (mirrors, light shadows, fog, glow, street light, ambient occlusion, clouds, rain, render scale) and raises them again with room; the saved settings are not changed | Off |
+| Light mode for slower phones (`light_mode`) | phones and tablets only: Auto, On, Off; see [Android](ANDROID.md#light-mode) | Auto |
 | Graphics API (`graphics_api`) | Windows: Automatic, Vulkan, DirectX 12, DirectX 11 (through ANGLE), OpenGL; Linux/Android: Automatic, Vulkan, OpenGL; not on a Mac | Automatic |
 
 ### World and memory
@@ -373,12 +394,13 @@ lower graphics defaults (2x MSAA, 4x anisotropic, no ambient occlusion, 1024 sha
 | Bus mirror refresh (`mirror_refresh`) | None (frozen), Economical, Full, Every frame | Full |
 | Mirror quality (`mirror_quality`) | Enhanced: Standard, or As the picture | Standard |
 | Mirror panels every frame (`mirror_hud_every_frame`) | the panels' mirrors drawn every frame | off |
+| Mirror panels with the indicators (`mirror_hud_blinkers`) | the panels show only while an indicator flashes: left, right, or all with the hazard lights | off |
 | Shadows in the mirrors (`mirror_shadows`) | | off |
 | Smoke and spray in the mirrors (`mirror_particles`) | | off |
 | Video memory (`video_memory`) | Automatic (nine tenths of the card), or 1 to 16 GB | Automatic |
 | Lower texture quality to save video memory (`texture_vram_saver`) | on: textures turn blurry when the card runs short of memory, which can spare a small card from running out; off: they always keep their full quality | off |
 | Compress textures on loading (`texture_compression`) | | on |
-| DXT/BC textures stay compressed on the GPU (`gpu_texture_compression`) | off: for a driver that mishandles them, at 4–8 times the memory | on |
+| GPU texture compression (`gpu_texture_compression`) | off: for a driver that mishandles them, at 4–8 times the memory | on |
 
 ### Graphics profiles
 
@@ -388,9 +410,8 @@ graphics settings, not the full screen choice or the graphics API.
 
 ## Driving settings
 
-**Settings → Driving**, column *Keyboard & mouse*. On phones *Touch controls* come first: **Door
-buttons** (Standard / Direct OMSI triggers, default Standard), **Pedal length** (80–160 %,
-default 100 %) and **Pedal rest zone** (0–40 %, default 15 %).
+**Settings → Driving**, sections *Keyboard & mouse* and *Mouse*. Phones and tablets also have
+*Touch controls*, see [Touch settings](ANDROID.md#touch-settings).
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -414,7 +435,7 @@ default 100 %) and **Pedal rest zone** (0–40 %, default 15 %).
 
 ### Wheel, pedals and gamepad
 
-Column *Game controllers*. **Set up a wheel or pedals** opens Controls → Game controllers.
+Sections *Wheel and pedals* and *Gamepad*. **Set up a wheel or pedals** opens Controls → Game controllers.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -449,7 +470,7 @@ Column *Game controllers*. **Set up a wheel or pedals** opens Controls → Game 
 
 ## Camera settings
 
-**Settings → Camera**, column *Driver's view*.
+**Settings → Camera**, sections *Driver's view*, *Seat position* and *A head at rest*.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -474,6 +495,7 @@ Column *Game controllers*. **Set up a wheel or pedals** opens Controls → Game 
 | Zoom on a key (`zoom_hold_amount`) | how far *Zoom while held* zooms | 2x |
 | Zoom key stays (`zoom_hold_latch`) | one press in, the next out | off |
 | Flashlight follows the cursor (`flashlight_cursor`) | with the cursor free | off |
+| Draw other players' buses in less detail when far away (`others_detail`) | multiplayer: beyond 120 m, or under 20 fps, without driver figures and destination displays; in full again over 26 fps | off |
 
 **Reset the seat position** puts the seat and pitch back. The seat set in the game menu is kept
 per bus in `~/.openomsi/seats.cfg`; a bus never fitted uses the seat of these settings. The
@@ -515,11 +537,16 @@ automatic steering turn is suppressed while VR or head tracking controls the vie
 | --- | --- | --- |
 | Volume (`volume`) | master volume | 60 % |
 | Traffic (`vol_ai`) | AI vehicles | 100 % |
+| Own bus (`vol_own_bus`) | the bus you drive | 100 % |
+| Announcements (`vol_announce`) | | 100 % |
+| Radio (`vol_radio`) | the bus radio | 100 % |
 | Surroundings (`vol_scenery`) | scenery sounds | 100 % |
 | Doppler effect (`doppler`) | | on |
 | Ambience (`ambient`) | places, weather, nature, town | on |
 | Ambience volume (`vol_ambient`) | | 80 % |
 | Passenger voices (`pax_voices`) | Greetings and tickets, Only the ticket asked for, Silent | Greetings and tickets |
+| MileZero integration (`milezero`) | the MileZero radio card over the navigator, see [Radio](RADIO.md#milezero) | off |
+| MileZero volume (`milezero_volume`) | | 80 % |
 | Radio: small speaker / FM hiss / signal dropouts | see [Radio](RADIO.md) | 0 |
 | Voice chat (`voice_enabled`) | multiplayer voice | off |
 | Microphone (`voice_mode`) | Push to talk, or Open microphone (nearby) | Push to talk |
@@ -530,16 +557,24 @@ automatic steering turn is suppressed while VR or head tracking controls the vie
 | Show who is talking (`voice_talker_list`) | | on |
 | Everybody else's voice chat off (`voice_all_off`) | | off |
 
-The second column, **Radio stations**, edits your stations (see [Radio](RADIO.md)). Voice chat:
+The section **Radio stations** edits your stations (see [Radio](RADIO.md)). Voice chat:
 [Voice chat](VOICE.md).
 
 ## Gameplay settings
 
-**Settings → Gameplay**, column *Passengers*.
+**Settings → Gameplay**, section *Passengers*.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
 | Boarding (`boarding`) | Pay and take the ticket, The driver sells the ticket, Just walk in | Pay and take the ticket |
+| Rear door boarding (`rear_door_boarding`) | passengers get in at the middle and rear doors too, each at the nearest one | off |
+| Entry doors (`pax_entry_doors`) | As the bus says, Front door only, First two doors, Rear door only | As the bus says |
+| Passengers wait for open doors (`pax_board_when_stopped`) | people walk to the bus only once it stands with a door open | off |
+| Passengers set off once the bus stands still (`pax_board_at_standstill`) | with the setting above: they walk up as soon as the bus has stopped, while you open the doors | off |
+| Pay without a ticket (`pax_no_ticket`) | the fare is paid without a ticket | off |
+| Validators reject a valid ticket (`pax_stamp_reject_percent`) | the chance that a ticket has to be scanned again, 0–10 % | Never |
+| Accepted lateness (`pax_late_tolerance_min`) | minutes late before boarders complain, 0–30; 0 is off; a map's `[pax_late_tolerance_min]` overrides it | 5 |
+| Stops fill up in free drive (`pax_free_drive`) | Auto, Always, Only for due trips | Auto |
 | Standing passengers (`standing_chance`) | Never, 5 % to Always | 5 % |
 | Passenger animations (`passenger_animation`) | Original OMSI, or Natural (procedural, with IK) | Original OMSI |
 | Character models (`character_models`) | Original, or High quality (Rocketbox avatars) | Original |
@@ -553,6 +588,7 @@ The second column, **Radio stations**, edits your stations (see [Radio](RADIO.md
 | Passenger weight (`passenger_weight_kg`) | for passengers whose `.hum` gives no `[mass]`, 40–120 kg | 75 kg |
 | Short rides stand by a door (`pax_short_rides_stand`) | | off |
 | Arrival announcements at the stop (`auto_announce`) | depot files with two recordings per stop | off |
+| IBIS stop follows the duty (`ibis_auto_stop`) | the IBIS steps to the next stop by itself, where the game types the IBIS; off: you press its key, as in OMSI | off |
 | How many passengers (`pax_density`) | 0–200 % | 100 % |
 | Ability to get up (`get_up`) | `Ctrl+Shift+G` gets up and walks | off |
 | Start with a full tank (`full_tank`) | | on |
@@ -577,13 +613,16 @@ the people stay the content's own.
 | Parked cars (`ai_max_parked`) | None, Every space, at most 35, 100, 250 | Every space |
 | People at once (`ai_max_humans`) | 50 to 1000 | 200 |
 | Timetable buses ahead of time wait only at timed stops (`ai_wait_timed_stops_only`) | off: an early bus waits at every stop, as in OMSI | off |
+| Timetable buses ahead of time never wait on their way (`ai_never_wait_early`) | an early bus waits at no stop on its way, the timed ones included | off |
+| Bus drivers differ in how long they queue for a stop (`ai_queue_styles`) | each waits as long as their patience, then opens the doors where the bus stands; a late bus waits less | off |
+| Cars double-parked with their hazards on (`ai_double_parking`) | now and then a car stops in the kerb lane; honk behind it and it moves on; 0–100 % | Off |
 | AI drives through cars parked in its lane (`ai_drive_through_parked`) | on: as in OMSI 2, for maps with cars left in the lane where there is no way round; off: the AI stops behind such a car and goes round it | off |
 
 The time-of-day settings multiply the map's own traffic schedule, so leaving them at 100 %
 preserves each map's existing behavior. The final point at 18:00 transitions to the 00:00 value
 at midnight. The schedule applies to random road traffic, not timetable buses.
 
-With this setting on, an early timetable bus waits only at its first and last stop, railway
+With *Timetable buses ahead of time wait only at timed stops* on, an early bus waits only at its first and last stop, railway
 stations and stops with a time of their own.
 
 ### Simulation
@@ -602,25 +641,29 @@ OMSI's own options.
 | Keep today's year (`use_real_year`) | even outside the map's years | off |
 | Sync the clock with the real time (`time_sync`) | locks the time; the host's in multiplayer | off |
 | Sync the weather with METAR (`metar_sync`) | locks the weather; see [Weather and seasons](WEATHER.md) | off |
+| Sync sunrise and sunset with METAR (`metar_sun_sync`) | the sun follows the METAR station's place; single player only | off |
 | Time speed (`time_speed`) | Real time, x2 to x30; not in multiplayer | Real time |
 
 `collision_objects` is taken from OMSI's own options when openOMSI starts the first time.
 
 ## General settings
 
-**Settings → General**, column *Interface & online*.
+**Settings → General**, sections *Interface*, *Information on screen* and *Online*.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| Launcher theme | Dark, Light, System; the game follows it | Dark |
-| Launcher layout | Big Map, Control Room, Classic+, Classic | Big Map |
+| Launcher theme | Dark, Light, System or openOMSI V2 (a deeper graphite look with photos behind the pages); the game follows it, V2 as dark | Dark |
+| Launcher layout | Big Map, Control Room, Classic+, Classic, openOMSI V2; not on phones | Big Map |
 | Launcher size | Smallest to Largest | Normal |
 | Language (`language`) | the interface's language | English |
+| Units (`units`) | Metric, British or American (`metric`, `uk`, `us`) | Metric |
+| Time format (`time_format`) | 24-hour or 12-hour (`24h`, `12h`) | 24-hour |
 | Translate the remaining texts automatically (`machine_translation`) | offline, downloads 620 MB once | off |
 | The launcher rests while a game runs (`launcher_rest`) | gives the graphics card to the game | on |
 | Discord Rich Presence (`discord_status`) | your status in Discord (Discord must run on this computer) | off |
 | Discord: the map / bus / line / next stop / multiplayer / buttons | what Discord shows | on |
 | Disable plugins (`disable_plugins`) | next game without Lua or OMSI plugins | on (new installs) |
+| Share my bus with other players (`share_my_bus`) | off: your bus's files are not sent to servers and other players; see [Playing together](MULTIPLAYER.md#other-players-buses) | on |
 | Game interface size (`ui_scale`) | 50–200 % | 100 % |
 | Interface grows with the window (`ui_scale_window`) | above 1080 lines, up to twice | on |
 | Interface opacity (`ui_opacity`) | backgrounds only, texts stay solid; 20–100 % | 85 % |
@@ -651,6 +694,7 @@ started from the command line.
 | Map-placed route arrows (`nav_map_arrows`) | the map's own arrows | off |
 | AI vehicles on the map (`nav_ai`) | | on |
 | Cars on the map too (`nav_ai_cars`) | | on |
+| Every timetable bus of the map (`nav_ai_all`) | the city map shows the timetable's buses all over the map, not only those near you | on |
 | Map surface under the roads (`nav_surface`) | water, land, rail from a map package | on |
 | Classic 2D navigator (`nav_classic_2d`) | lighter top-down map | off |
 | 3D buildings on the map (`nav_3d`) | | on |
@@ -706,23 +750,28 @@ date. Reset with a scenario chosen deletes only that scenario's changes.
 
 ## Settings only in the file
 
-These keys of `settings.cfg` have no row on the Settings page. Some are switched in the game's
-menus.
+These keys of `settings.cfg` have no row on the launcher's Settings page. Those marked *in game* are
+in the game's **Options**.
 
 | Key | What it does | Default |
 | --- | --- | --- |
 | `post_aa` | Enhanced's edge smoothing: `fxaa` or `off` | `fxaa` |
 | `lamp_shadows` | Enhanced: street lamp and headlamp shadow maps | on |
+| `auto_lighten` | in game: a card too slow even at the smallest render scale gets ambient occlusion and frame generation turned off for the drive | on |
+| `tyre_dust` | in game: wheels throw dust on dry dirt, grass and gravel, with rain quality above Low | off |
+| `driving_motion_blur`, `driving_motion_blur_intensity` | in game: the view streaks from its centre with speed, and how strongly (0–1) | off, 0.5 |
+| `body_in_cab` | in game: the driver's body in the cab view | off |
+| `cab_wheel_shake` | in game: the cab's steering wheel shakes with the road, 0–2 | 0 |
+| `software_cursor` | in game: the game draws the mouse cursor, for a G-SYNC screen that stutters when the mouse moves | off |
+| `vol_traction` | in game: the volume of your vehicle's traction motor, 0–1 | 1 |
+| `audio_surround` | in game: 5.1 sound | off |
+| `announce_arrival`, `announce_departure` | in game, with `auto_announce`: the arrival recording at the stop, the next stop's when pulling out | on |
+| `announce_approach`, `announce_approach_m` | in game, with `auto_announce`: the next stop's recording on the way in, and how many metres before the stop | off, 120 |
+| `notes_tickets_right` | in game: the ticket and change note in a panel on the right | off |
+| `touch_steer_calm` | in game, touch screens: see [Android](ANDROID.md#touch-settings) | on |
 | `rain_lights` | in a downpour some house windows light up by day | on |
-| `units` | units of the game's texts: `metric`, `uk`, `us` | `metric` |
 | `info_bar` | OMSI's information bar (`Shift+Y`), as last left | off |
 | `mouse_steering` | mouse steering as last left (`O`) | off |
-| `milezero` | the MileZero radio card over the navigator | off |
-| `milezero_volume` | how loud the MileZero stream plays, 0 to 1 | 0.8 |
-| `pax_no_ticket` | the fare is paid without a ticket | off |
-| `pax_late_tolerance_min` | minutes late before boarders complain; 0 off; a map's `[pax_late_tolerance_min]` overrides it | 5 |
-| `pax_free_drive` | stops fill in free drive: `auto`, `on`, `off` | `auto` |
-| `pax_board_when_stopped` | people walk to the bus only once it stands with a door open | off |
 | `pax_stop_numbers_exact` | a stop's passenger numbers as the map writes them | off |
 | `passenger_weight_fixed` | with `passenger_mass`: everybody weighs `passenger_weight_kg`, whatever their `.hum` says | off |
 | `passenger_weight_spread` | with `passenger_mass`: how much one person's weight varies either way, 0–50 % | 0 |

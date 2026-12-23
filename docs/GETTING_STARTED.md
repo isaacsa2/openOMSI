@@ -25,6 +25,7 @@ Get the newest stable version from **[openomsi.org/download](https://openomsi.or
 | macOS 11+ (Apple silicon / Intel) | `openOMSI-<version>-macos-arm64.dmg` (or `-x64.dmg`) |
 | Linux x64 / ARM64 | `openOMSI-<version>-linux-x64.zip` (or `-arm64.zip`) |
 | Android 8.0+ | `openOMSI-<version>-android-arm64.apk`, see [Android](ANDROID.md) |
+| iPhone and iPad, iOS / iPadOS 18+ | the [App Store](https://apps.apple.com/app/id6846588736), see [iPhone, iPad and Mac](APPLE.md) |
 
 Windows and macOS also have a portable `.zip`. Each release lists the checksums of its files in
 `SHA256SUMS`.
@@ -82,7 +83,7 @@ When openOMSI starts without arguments it opens the **launcher**: a window with 
 and a page beside it.
 
 1. The launcher looks for OMSI 2 by itself (Steam libraries, the usual folders, Wine bottles).
-   When it finds it, the **Drive** page opens.
+   When it finds it, the **Home** page opens; press **Drive** there.
 2. When it does not, the **Setup** page opens with *OMSI 2 was not found*. Then:
    1. Press **Browse…** beside **OMSI 2 folder**.
    2. Pick the folder with `Omsi.exe`, `maps` and `Vehicles` in it. On Steam this is

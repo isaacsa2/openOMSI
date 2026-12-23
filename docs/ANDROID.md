@@ -158,6 +158,9 @@ A game controller connected by Bluetooth works as on a computer.
 | Door buttons | Standard (physical doors) or Direct OMSI triggers | Standard |
 | Pedal length | Height of the on-screen pedals, 80 % to 160 % | 100 % |
 | Pedal rest zone | Share of each pedal at its foot that presses nothing, 0 % to 40 % | 15 % |
+| Keep vehicle controls while walking | Android only: the bus's buttons stay beside the walking controls | Off |
+
+In the game, **Options → Controls** also has **Calmer screen wheel at speed** (on by default): the screen wheel and tilt steering turn the bus less the faster it goes, by about half at 70 km/h. Off, they act the same at any speed.
 
 The wheel's turn follows **Wheel rotation** and **Full lock at** on the same page.
 
@@ -194,6 +197,16 @@ The first start on a phone uses lighter defaults:
 | Passengers | 70 % |
 
 Everything can be changed on the launcher's **Settings** page. When the frame rate stays below 40 because the graphics chip is the limit, the 3D picture is drawn smaller in steps (85 %, 70 %, 55 % of the screen), as on a computer.
+
+### Light mode
+
+**Light mode for slower phones** (**Settings → Graphics**) trades picture for frame rate:
+
+- the picture may be drawn as small as 35 % of the screen;
+- roads and other see-through surfaces are shaded more simply;
+- no sun shadows, objects only within 600 m, and the simulation on its own thread.
+
+*Auto* (the default) switches it on from the next drive once the phone could not keep up. *On* and *Off* decide it yourself. Your other settings are not changed.
 
 ## The Google Play version
 

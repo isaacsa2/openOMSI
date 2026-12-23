@@ -232,7 +232,7 @@ A server can suggest plugins of the openOMSI plugin catalog. When you select it 
 
 A server with `accept_uploads = 1` (the default) takes the bus of a player who joins with one it lacks, and passes it on to everybody.
 A session a player hosts does the same.
-To keep your bus to yourself, turn off **Share my bus with other players** (launcher: Settings, Online; in the game: the options list). The others then see a stand-in, or their own copy if they have the same bus.
+To keep your bus to yourself, turn off **Share my bus with other players** (launcher: **Settings → General → Online**; in the game: the options list). The others then see a stand-in, or their own copy if they have the same bus.
 
 - Only what your game actually loaded for that bus is sent: the variant and paint you drive, the shared folders it points into, the fonts of its displays.
 - Stock OMSI 2 content is never sent. Programs, libraries and plugins are refused.
