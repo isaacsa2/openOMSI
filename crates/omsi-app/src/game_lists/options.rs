@@ -552,8 +552,7 @@ fn toggle_head_tracking_invert(
     Some((key, bit))
 }
 
-/// The two new graphics sliders, kept separate to avoid growing the already-long
-/// general settings handler past the size budget.
+/// The two new graphics sliders, kept separate from the long general settings handler.
 fn set_graphics_brightness(app: &mut App, verb: &str, v: f32) -> Option<(&'static str, String)> {
     match verb {
         "brightness" => {
@@ -575,8 +574,7 @@ fn set_graphics_brightness(app: &mut App, verb: &str, v: f32) -> Option<(&'stati
     }
 }
 
-/// The cab wheel's rotation lock to lock (`cab_wheel_rotation`): the player's bus takes it at
-/// once, the AI buses keep their own wheels.
+/// The cab wheel's rotation lock to lock (`cab_wheel_rotation`), the player's bus only.
 fn set_cab_wheel_rotation(app: &mut App, v: f32) -> (&'static str, String) {
     app.settings.cab_wheel_rotation = crate::settings::cab_wheel_rotation(v);
     if let Some(p) = app.player.as_mut() {
@@ -603,6 +601,7 @@ pub(super) fn toggle_now(app: &App, id: &str) -> Option<bool> {
         "passenger_mass" => s.passenger_mass,
         "passenger_full_bus_reaction" => s.passenger_full_bus_reaction,
         "pax_short_rides_stand" => s.pax_short_rides_stand,
+        "pax_belongings" => s.pax_belongings,
         "navigator" => {
             if app.vr_active() {
                 app.vr_nav_profile().enabled
@@ -830,6 +829,13 @@ fn toggle_set_gameplay(
                 h.short_rides_stand = on;
             }
             Some(("pax_short_rides_stand", bit))
+        }
+        "pax_belongings" => {
+            app.settings.pax_belongings = on;
+            if let Some(h) = app.session.humans.as_mut() {
+                h.belongings = on;
+            }
+            Some(("pax_belongings", bit))
         }
         "navigator" => {
             if app.vr_active() {
