@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 /// The avatars' archive (a pre-release of the project's own), its SHA-256 and size.
 const PACK_URL: &str =
-    "https://github.com/openOMSI-org/openOMSI/releases/download/avatars-2/openOMSI-avatars-2.zip";
-const PACK_SHA256: &str = "fb6d40d34f51f1860b6b57934341f9bd032c987ceef8b4caf2aae63b8f21823d";
-const PACK_BYTES: u64 = 326_209_348;
+    "https://github.com/openOMSI-org/openOMSI/releases/download/avatars-3/openOMSI-avatars-3.zip";
+const PACK_SHA256: &str = "ef1cb07e7ce5683e778da54104713ae9af33e853e374efaeb2e68b5171436389";
+const PACK_BYTES: u64 = 258_004_504;
 
 /// One avatar of the pack.
 #[derive(Debug, Clone)]
@@ -28,7 +28,7 @@ pub struct ClipFile {
     pub female: bool,
 }
 
-const PACK_VERSION: u64 = 2;
+const PACK_VERSION: u64 = 3;
 
 fn version(dir: &Path) -> u64 {
     std::fs::read_to_string(dir.join("pack.json"))
@@ -174,7 +174,7 @@ pub fn fetching() -> bool {
 
 static FETCHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Fetch the pack in the background when there is none yet: the release asset `avatars-2`
+/// Fetch the pack in the background when there is none yet: the release asset `avatars-3`
 /// of the project, checked and unpacked into the user's openOMSI folder. The avatars are
 /// drawn from the next drive on.
 pub fn fetch_if_missing() {
@@ -312,7 +312,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("omsi-avatars-clips-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("clips")).unwrap();
         std::fs::write(dir.join("clips/w.fbx"), b"x").unwrap();
-        std::fs::write(dir.join("pack.json"), r#"{"version":2,"avatars":[],"clips":[{"id":"w","file":"clips/w.fbx","kind":"walk","female":true},{"id":"g","file":"clips/g.fbx","kind":"sit"}]}"#).unwrap();
+        std::fs::write(dir.join("pack.json"), r#"{"version":3,"avatars":[],"clips":[{"id":"w","file":"clips/w.fbx","kind":"walk","female":true},{"id":"g","file":"clips/g.fbx","kind":"sit"}]}"#).unwrap();
         let c = super::clips(&dir);
         assert_eq!(c.len(), 1);
         assert!(c[0].female && c[0].kind == "walk");
@@ -350,7 +350,7 @@ mod tests {
         );
         assert!(!dir.with_extension("old").exists());
         std::fs::create_dir_all(&new).unwrap();
-        std::fs::write(new.join("pack.json"), r#"{"version":2,"avatars":[]}"#).unwrap();
+        std::fs::write(new.join("pack.json"), r#"{"version":3,"avatars":[]}"#).unwrap();
         super::promote(&new, &dir).unwrap();
         assert_eq!(super::version(&dir), 2);
         assert!(!new.exists() && !dir.with_extension("old").exists());
