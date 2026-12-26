@@ -58,12 +58,12 @@ pub(super) static SETTINGS: &[Setting] = &[
             _ => "auto".to_string(),
         },
     ),
-    // metres, or "auto" (the game's 1200 m); whole ones, as the page's select has them
+    // metres, or "auto" (the game's 1200 m); 2500 at most, whole ones, as the page's select has them
     own(
         "view_distance",
         || json!("auto"),
         |x| match x.parse::<f64>() {
-            Ok(m) if m > 0.0 => json!((m.round() as i64).to_string()),
+            Ok(m) if m > 0.0 => json!((m.min(2500.0).round() as i64).to_string()),
             _ => json!("auto"),
         },
         |page| page_metres(page, "view_distance", |m| m > 0.0),
@@ -100,12 +100,16 @@ pub(super) static SETTINGS: &[Setting] = &[
         |x| json!(x.parse().map_or(256, mirror_size)),
         |page| mirror_size(page_whole(page, "mirror_size", 256)).to_string(),
     ),
+    switch("audio_headphones", false),
+    switch("audio_acoustics", false),
     switch("doppler", true),
     // #2037: five speakers for the [3d] sounds
     switch("audio_surround", false),
     switch("driver", true),
     whole("max_fps", 0, 0, i64::MAX, cut),
     level("min_obj_size", 0.013, f64::MIN, f64::MAX),
+    // (OMSI's [maxcomplexity]: 3 leaves nothing out)
+    whole("object_complexity", 3, 0, 3, percent),
     own(
         "max_obj_dist",
         || json!("auto"),
@@ -141,6 +145,7 @@ pub(super) static SETTINGS: &[Setting] = &[
     switch("use_real_time", false),
     switch("use_real_date", false),
     switch("use_real_year", false),
+    switch("extra_bus", false),
     switch("collision_vehicles", true),
     switch("collision_objects", true),
     switch("collision_pedestrians", true),
@@ -479,6 +484,7 @@ pub(super) static SETTINGS: &[Setting] = &[
     one_of("touch_camera_mode", "both", &["drag", "arrows"]),
     switch("touch_camera_return", true),
     switch("touch_steer_calm", true),
+    switch("touch_hide_with_pad", true),
     switch("touch_classic_wheel", false),
     switch("touch_classic_pedals", false),
     text("touch_layout", ""),
@@ -506,7 +512,7 @@ pub(super) static SETTINGS: &[Setting] = &[
         |page| onoff(page_on(page, "gpu_texture_compression", true)),
     ),
     switch("ssao_cheap", false),
-    whole("min_fps", 0, 0, 240, |x| cut(x).clamp(0, 240)),
+    whole("min_fps", 30, 0, 240, |x| cut(x).clamp(0, 240)),
     word("cloud_quality", "high", cloud_quality),
     word("street_light", "off", street_light),
     word("light_mode", "auto", light_mode),
@@ -614,7 +620,10 @@ pub(super) static SETTINGS: &[Setting] = &[
     ),
     switch("bench_log", false),
     switch("rear_door_boarding", false),
+    switch("lan_player_teleport", false),
+    switch("pax_stand_near_stop", false),
     switch("texture_vram_saver", false).unset(),
+    switch("force_minimum_loading", false),
     switch("mirror_hud_every_frame", false),
     switch("mirror_hud_blinkers", false),
     switch("mirror_shadows", false),
@@ -646,6 +655,8 @@ pub(super) static SETTINGS: &[Setting] = &[
     switch("ai_overtake_buses", false),
     // the drivers of timetable buses wave first (#1074)
     switch("ai_greet", false),
+    // each session its own busy or quiet day, and what rain and snow change
+    switch("ai_varied_days", false),
     // the AI drives on through a parked car standing in its lane, as Omsi.exe's does, for maps
     // with cars left in the lane where there is no way round (off: it stops behind it and
     // goes round it)
@@ -678,6 +689,7 @@ pub(super) static SETTINGS: &[Setting] = &[
     switch("passenger_weight_fixed", false),
     number("passenger_weight_spread", 0.0, 0.0, 50.0),
     switch("pax_short_rides_stand", false),
+    switch("pax_belongings", true),
     // the arrival half of the stops of a depot file that keeps two recordings per stop
     switch("auto_announce", false),
     // a fare paid without a ticket (#2742); off, as OMSI has always sold tickets
@@ -696,7 +708,14 @@ pub(super) static SETTINGS: &[Setting] = &[
     // human posing; the original OMSI behavior remains the default
     one_of("passenger_animation", "original", &["enhanced"]),
     // the people as drawn: the content's own, or the Rocketbox avatars (this computer only)
-    one_of("character_models", "original", &["improved"]),
+    one_of("character_models", "original", &["improved", "mixed"]),
+    // the player's own figure, one of those avatars ("": the map's driver)
+    own(
+        "driver_character",
+        || json!(""),
+        |x| json!(character(x)),
+        |page| character(page_text(page, "driver_character", "")).into(),
+    ),
     one_of("time_format", "24h", &["12h"]),
     word("units", "metric", units),
     // a Tobii eye tracker read natively, beside opentrack (the game's menu switches these)

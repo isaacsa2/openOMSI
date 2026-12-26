@@ -932,12 +932,10 @@ impl App {
                 }
             }
             // (#3719) a coin or note by its value, in the map's money
-            let change = (omsi_input::shortcuts::SHORTCUTS.iter())
-                .filter(|s| s.id.starts_with("give_change_"))
-                .find(|s| bound!(s.id))
-                .and_then(|s| omsi_input::shortcuts::change_value(s.id));
+            let change = self.change_key(code, shift, ctrl, alt);
             let (cabin, wave) = (bound!("cabin_temperature"), bound!("wave"));
-            self.shortcut_services(change, cabin, wave, bound!("replay"));
+            let (replay, autopilot) = (bound!("replay"), bound!("autopilot"));
+            self.shortcut_services(change, cabin, wave, replay, autopilot);
             // I by default: every saloon light circuit of the bus at once (OMSI has a
             // key for each: 7, 8, 9 - see Player::toggle_saloon_lights).
             if self.view != "free"
@@ -972,22 +970,7 @@ impl App {
                     self.cam.ego = false;
                 }
                 _ if bound!("service") && free!() => {
-                    // Shift+U: toggle a bus's service state by itself (start a shut
-                    // bus, shut down a running one), and set its IBIS to the current
-                    // duty as the driver would do while putting it into service.
-                    if let Some(p) = self.player.as_mut() {
-                        let mut msg = p.start_up();
-                        if let Some(d) = self.session.duty.as_ref() {
-                            let (trip, stop) = d.trip_for_ibis();
-                            p.set_duty_destination(trip, stop);
-                            // (a plugin leaves the IBIS to the driver: said, so that an
-                            // empty IBIS does not look broken)
-                            if !p.ibis_auto() && p.putting_into_service() {
-                                msg = "Putting the vehicle into service ... A plugin leaves the IBIS for you to type.".to_string();
-                            }
-                        }
-                        self.service_msg = Some((msg, 6.0));
-                    }
+                    self.toggle_service();
                 }
 
                 _ if bound!("pantograph") && free!() => {

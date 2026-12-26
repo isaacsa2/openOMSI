@@ -74,6 +74,22 @@ pub struct ObjectType {
     /// Per `[maplight]`: whether it is its own pole fixture's bulb (worked out on first
     /// use, see `place::embedded_pole_light`): its lamp's shadow map leaves the fixture out.
     pub embedded_lights: std::sync::OnceLock<Vec<bool>>,
+    /// A sphere round each LOD 0 mesh in its own frame, parallel to `meshes` (worked out on
+    /// first use, see [`ObjectType::mesh_spheres`]).
+    pub mesh_spheres: std::sync::OnceLock<Vec<(glam::Vec3, f32)>>,
+}
+
+impl ObjectType {
+    /// A sphere round each LOD 0 mesh in its own frame: the mouse's rays pass by the meshes
+    /// of a switch they cannot come near without a test of every triangle.
+    pub fn mesh_spheres(&self) -> &[(glam::Vec3, f32)] {
+        self.mesh_spheres.get_or_init(|| {
+            self.meshes
+                .iter()
+                .map(|m| omsi_geometry::bounding_sphere(&m.0.positions))
+                .collect()
+        })
+    }
 }
 
 /// One scenery texture selector and its indexed replacement sets.
@@ -580,6 +596,8 @@ pub(super) struct StagedObject {
     pub(super) parked: bool,
     /// The record is an `[object]` (its position goes into `object_positions`).
     pub(super) map_object: bool,
+    /// The record's detail level (see `complexity`).
+    pub(super) detail: u8,
     /// The instance of a spline-attachment row this object represents.
     pub(super) instance: usize,
     /// What the collisions call this object: its map id, or for an object of a spline
@@ -990,8 +1008,6 @@ pub struct Prepared {
     pub(super) terrain: Option<MeshData>,
     /// Which of its faces can cast a sun shadow (`None`: any, see [`World::cut_terrain`]).
     pub(super) steep: Option<omsi_geometry::SteepFaces>,
-    /// The terrain's exposed sides, drawn separately so the hole mask cannot cut them.
-    pub(super) hole_walls: MeshData,
     /// Ground painting: for every `[groundtex]` layer above the first that is painted on
     /// this tile, its index and the alpha mask the editor's brush left behind (as read;
     /// [`World::cut_terrain`] turns them into `paint`).
@@ -999,8 +1015,6 @@ pub struct Prepared {
     /// The painted layers ready for the GPU: index, mask (with the roads' cut taken out)
     /// and the painted fraction of the tile.
     pub(super) paint: Vec<(usize, TextureData, f32)>,
-    /// The same brush masks without the hole cut, for the exposed terrain sides.
-    pub(super) wall_paint: Vec<(usize, TextureData)>,
     /// `tile.map.water`: the height of the tile's water surface at its four corners.
     pub(super) water: Option<[f32; 4]>,
     /// Spline meshes are local to the tile origin.
@@ -1033,13 +1047,14 @@ pub struct PendingUpload {
     pub(super) types: Vec<Arc<ObjectType>>,
     pub(super) tg: TileGpu,
     pub(super) placing: Placing,
+    /// A far tile: what its textures are drawn on (see `far_textures`).
+    pub(super) far: Option<Extents>,
 }
 
 /// The ground of a tile being placed, for the painted layers that go on it.
 #[derive(Clone, Copy)]
 pub(super) struct PlacedGround {
     pub(super) mesh: MeshId,
-    pub(super) walls: Option<MeshId>,
     pub(super) light_map: Option<TextureId>,
 }
 
@@ -1078,7 +1093,7 @@ impl PendingUpload {
 pub struct TileState {
     pub bus_stops: Vec<(i64, DVec3, f64, String)>,
     /// The tile's waiting places (see `World::waiting_places`).
-    pub waiting_places: Vec<(i64, DVec3, f64, f32)>,
+    pub waiting_places: Vec<omsi_sim::world_data::WaitingPlace>,
     pub obstacles: Vec<omsi_sim::collision::Obb>,
     /// The boxes of the tile's parked cars (also among `obstacles`), for the pedestrians.
     pub parked_boxes: Vec<omsi_sim::collision::Obb>,
@@ -1098,6 +1113,8 @@ pub struct TileState {
     pub petrol_stations: Vec<omsi_sim::collision::Obb>,
     /// Parked cars the tile placed (counted in `World::parked_live`).
     pub parked_count: usize,
+    /// The parked cars its spaces got (key, place, heading), those held back or departed too.
+    pub parked_cars: Vec<(i64, DVec3, f64)>,
     /// The tile's echoing places (see `World::reverb_zones`).
     pub reverb_zones: Vec<(omsi_sim::collision::Obb, f32, f32)>,
     pub gpu: TileGpu,
@@ -1221,6 +1238,9 @@ pub(super) struct TexEntry {
     pub(super) tries: RestoreTries,
     pub(super) squeezed: bool,
     pub(super) near_restore: bool,
+    pub(super) far: FarHold,
+    /// Since when only far tiles use it whole (see `World::discard_far_textures`).
+    pub(super) away: Option<std::time::Instant>,
 }
 
 impl TexEntry {
@@ -1238,6 +1258,8 @@ impl TexEntry {
             tries: Default::default(),
             squeezed: false,
             near_restore: false,
+            far: FarHold::No,
+            away: None,
         };
         entry.record_upload(data, scene);
         entry
@@ -1256,6 +1278,9 @@ impl TexEntry {
             self.dropped = self.dropped.max(1);
         }
         self.squeezed &= self.dropped > 0;
+        if self.dropped == 0 {
+            self.far = FarHold::No;
+        }
     }
 }
 

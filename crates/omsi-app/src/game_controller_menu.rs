@@ -268,7 +268,7 @@ fn tuned(t: FfTune) -> Option<FfTune> {
 
 /// The family the gamepad's buttons are named for: the setting, else the first pad found,
 /// else Xbox (what most players hold).
-fn pad_kind(app: &App, connected: &[crate::controllers::Connected]) -> PadKind {
+pub(crate) fn pad_kind(app: &App, connected: &[crate::controllers::Connected]) -> PadKind {
     PadKind::from_setting(&app.settings.pad_type)
         .or_else(|| {
             connected
@@ -362,11 +362,25 @@ fn gamepad_rows(app: &App, connected: &[crate::controllers::Connected]) -> Rows 
                 kind.label(b),
                 'i',
                 gamepad_profile::action_text(action),
-                "",
+                if action.starts_with("gear_") {
+                    "On an automatic gearbox: R, N, D"
+                } else {
+                    ""
+                },
                 None,
             ),
             "noop".into(),
         ));
+        if let Some(held) = gamepad_profile::held_action(b) {
+            let name = omsi_ui::i18n::tr_fill(
+                "{button}, held down",
+                &[("{button}", &omsi_ui::tr(kind.label(b)))],
+            );
+            out.push((
+                crate::game_lists::row(&name, 'i', gamepad_profile::action_text(held), "", None),
+                "noop".into(),
+            ));
+        }
     }
     out
 }

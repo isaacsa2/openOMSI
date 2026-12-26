@@ -38,7 +38,7 @@ fn vr_mirror_updates(budget: &mut f32, dt: f32, rate: f32, mirrors: usize) -> us
 /// and at most `most` a frame: a steady count. With the credit spent as it came, frames
 /// drew 0, 1 or 2 mirrors (each a few milliseconds) as the frame times wobbled, and two
 /// after a slow frame. Now the count follows the frame time averaged over half a second:
-/// as many a frame as the rate asks for (rounded, every frame alike), or with fewer than
+/// as many a frame as the rate asks for (rounded down, every frame alike), or with fewer than
 /// one a frame due, one every so many frames, the fraction carried on and never two at
 /// once. `avg_dt`: the average kept between frames (0 at first).
 fn mirror_updates(
@@ -55,15 +55,26 @@ fn mirror_updates(
     } else {
         *avg_dt + (dt - *avg_dt) * (dt / 0.5).min(1.0)
     };
+    // Under pressure the mirrors give way instead of piling on: below 28 fps one picture a
+    // frame is enough unless `min_rate` asks for more (at a fixed 75 a second, 23 fps drew two
+    // Enhanced mirrors every frame and the acquire of the next frame paid for them).
+    let fps = if *avg_dt > 0.0 { 1.0 / *avg_dt } else { 60.0 };
+    let least = (min_rate.min(rate) * *avg_dt - 0.05).ceil().max(1.0) as usize;
     let per_frame = rate.max(0.0) * *avg_dt;
     if most == 0 || per_frame <= 0.0 {
         *budget = 0.0;
         return 0;
     }
-    if per_frame >= 1.0 {
+    if per_frame >= 1.0 || least > 1 {
         *budget = 0.0;
-        let least = (min_rate.min(rate) * *avg_dt - 0.05).ceil().max(1.0) as usize;
-        return (per_frame.round() as usize).max(least).clamp(1, most);
+        // (rounded down: rounded up, a slow frame drew a second mirror and got slower still, #5151)
+        // (the margin holds a count due exactly, two mirrors on Full at 30 fps)
+        let due = if fps < 28.0 {
+            1
+        } else {
+            (per_frame + 0.1) as usize
+        };
+        return due.max(least).clamp(1, most);
     }
     *budget = (*budget + per_frame).min(1.0 + per_frame);
     if *budget >= 1.0 {
@@ -92,9 +103,13 @@ fn render_scale_step(fps: f32, slow_frame_wait_share: f32, aim: Option<f32>) -> 
     // step makes the picture's targets anew - hundreds of MB with MSAA and HDR - and a
     // scale that went up and down by 5 % every two seconds stuttered at each change and
     // filled the card's memory with the old ones until the driver gave up)
-    if fps < 40.0 && slow_frame_wait_share >= 0.4 {
+    // The wait share is acquire over the whole frame: with heavy CPU beside it, a GPU
+    // two frames behind still showed ~35% and the governor sat in its dead band for a
+    // whole session. A quarter of the frame waiting at under 40 fps is pressure enough,
+    // and the scale never rises again while the frame rate is low.
+    if fps < 40.0 && slow_frame_wait_share >= 0.25 {
         -0.15
-    } else if fps > 58.0 || slow_frame_wait_share < 0.2 {
+    } else if fps > 58.0 || (fps >= 50.0 && slow_frame_wait_share < 0.2) {
         0.15
     } else {
         0.0
@@ -152,9 +167,15 @@ impl ApplicationHandler for App {
         self.gfx.loading.release_native();
         self.gfx.loading.reset_presenter();
         self.input.touch.drop_gpu();
+        // (iOS sends no loss of focus: a trigger let go of meanwhile stayed down)
+        if let Some(ctl) = self.input.controllers.as_mut() {
+            ctl.window_focus(false, self.settings.ctrl_background);
+        }
         self.input_lost();
         self.wait_in_menu();
         self.save_last_situation();
+        self.save_career();
+        self.save_session();
         omsi_cfg::writes_done();
         omsi_platform::diagnostics::save(crate::support_bundle::diagnostics(self));
         // (a phone's app in the background is often ended without `exiting`)
@@ -1034,10 +1055,7 @@ fn info_line(
             .map(|tank| tank.clamp(0.0, 1.0));
         if let Some(d) = duty {
             if let Some(trip) = d.trips.get(d.trip_index) {
-                data.route = Some((
-                    trip.line.trim().to_string(),
-                    trip.terminus.trim().to_string(),
-                ));
+                data.route = Some((trip.line.trim().to_string(), route_end(trip).to_string()));
                 let next = omsi_sim::timetable_run::next_calling_stop(&trip.stops, d.next_stop);
                 data.next_stop = trip.stops.get(next).map(|s| s.name.trim().to_string());
                 let delay = p.vehicle.host.tt_delay;
@@ -1051,6 +1069,15 @@ fn info_line(
         }
     }
     info_bar(data)
+}
+
+/// Where the trip goes: its last stop's name. `terminus` is only what the depot file calls the
+/// destination, any code the map's author chose (#5123).
+fn route_end(trip: &crate::schedule::PlannedTrip) -> &str {
+    let last = trip.stops.iter().rfind(|s| s.stops);
+    last.map(|s| s.name.trim())
+        .filter(|name| !name.is_empty())
+        .unwrap_or(trip.terminus.trim())
 }
 
 /// The kilometres driven this session (`Career::metres`), to a hundred metres.
@@ -1088,7 +1115,8 @@ mod governor_tests {
 
     #[test]
     fn cpu_stutters_do_not_reduce_picture_quality() {
-        assert!(render_scale_step(35.0, 0.1, None) > 0.0);
+        assert_eq!(render_scale_step(35.0, 0.1, None), 0.0);
+        assert!(render_scale_step(23.0, 0.35, None) < 0.0);
         assert!(render_scale_step(35.0, 0.6, None) < 0.0);
         assert!(render_scale_step(60.0, 0.6, None) > 0.0);
     }
@@ -1131,6 +1159,35 @@ mod info_tests {
     #[test]
     fn passenger_count_includes_the_bus_capacity() {
         assert_eq!(passenger_count(4, Some(65)), "4/65");
+    }
+
+    #[test]
+    fn the_route_ends_at_the_last_stop_served_not_at_the_depot_files_name() {
+        let stop = |name: &str, stops: bool| omsi_sim::timetable_run::PlannedStop {
+            object_id: 0,
+            name: name.into(),
+            arr: 0.0,
+            dep: 0.0,
+            position: None,
+            dir: Default::default(),
+            stops,
+            closed: None,
+        };
+        let mut trip = crate::schedule::PlannedTrip {
+            name: String::new(),
+            line: "100".into(),
+            terminus: "Arriva 100 Porto".into(),
+            departure: 0.0,
+            end: 0.0,
+            stops: vec![
+                stop("Market", true),
+                stop("Porto ", true),
+                stop("Depot", false),
+            ],
+        };
+        assert_eq!(super::route_end(&trip), "Porto");
+        trip.stops.clear();
+        assert_eq!(super::route_end(&trip), "Arriva 100 Porto");
     }
 
     #[test]
@@ -1225,84 +1282,7 @@ mod info_tests {
 }
 
 #[cfg(test)]
-mod vr_mirror_tests {
-    use super::{mirror_updates, vr_mirror_updates};
-
-    /// The window's mirrors: the same count every frame once the frame time has settled,
-    /// never two after a slow frame below one a frame, and the rate kept.
-    #[test]
-    fn window_mirrors_take_a_steady_count() {
-        for (fps, rate, want) in [
-            (140.0f32, 75.0f32, None),
-            (60.0, 75.0, Some(1)),
-            (30.0, 75.0, Some(2)),
-            (240.0, 75.0, None),
-        ] {
-            let (mut budget, mut avg) = (1.0, 0.0);
-            let mut total = 0;
-            for n in 0..(fps as usize * 4) {
-                // (frame times wobbling by a tenth)
-                let dt = (1.0 + if n % 3 == 0 { 0.1 } else { -0.05 }) / fps;
-                let k = mirror_updates(&mut budget, &mut avg, dt, rate, 40.0, 2);
-                assert!(k <= 1 || want == Some(2), "fps {fps}: {k}");
-                if let Some(w) = want.filter(|_| n > fps as usize) {
-                    assert_eq!(k, w, "fps {fps} frame {n}");
-                }
-                total += k;
-            }
-            let per_s = total as f32 / 4.0;
-            assert!(
-                per_s >= 40.0 && per_s <= rate.max(fps) + 1.0,
-                "fps {fps}: {per_s} a second"
-            );
-            if fps > rate {
-                assert!((per_s - rate).abs() < 2.0, "fps {fps}: {per_s} a second");
-            }
-        }
-        // a slow frame below one a frame: one mirror, not a burst
-        let (mut budget, mut avg) = (0.0, 1.0 / 140.0);
-        assert!(mirror_updates(&mut budget, &mut avg, 0.1, 75.0, 40.0, 2) <= 2);
-        assert_eq!(mirror_updates(&mut budget, &mut avg, 0.0, 0.0, 40.0, 2), 0);
-    }
-
-    #[test]
-    fn every_frame_updates_all_mirrors_even_at_low_game_fps() {
-        let mut budget = 0.75;
-        for dt in [1.0 / 90.0, 1.0 / 30.0, 0.5] {
-            assert_eq!(vr_mirror_updates(&mut budget, dt, -1.0, 8), 8);
-            assert_eq!(budget, 0.0);
-        }
-    }
-
-    #[test]
-    fn a_high_budget_is_not_limited_to_two_mirrors_per_frame() {
-        let mut budget = 0.0;
-        assert_eq!(vr_mirror_updates(&mut budget, 1.0 / 60.0, 240.0, 4), 4);
-        assert_eq!(vr_mirror_updates(&mut budget, 0.5, 360.0, 4), 4);
-        assert!(budget <= 0.5);
-    }
-
-    #[test]
-    fn fractional_credit_preserves_the_selected_total_rate() {
-        for fps in [30, 60, 90] {
-            let mut budget = 0.0;
-            let updates: usize = (0..fps * 10)
-                .map(|_| vr_mirror_updates(&mut budget, 1.0 / fps as f32, 16.0, 4))
-                .sum();
-            assert!((159..=160).contains(&updates), "fps={fps}: {updates}");
-        }
-    }
-
-    #[test]
-    fn off_and_no_mirrors_discard_old_credit() {
-        let mut budget = 2.5;
-        assert_eq!(vr_mirror_updates(&mut budget, 0.1, 0.0, 4), 0);
-        assert_eq!(budget, 0.0);
-        assert_eq!(vr_mirror_updates(&mut budget, 0.1, -1.0, 0), 0);
-        assert_eq!(vr_mirror_updates(&mut budget, 0.1, 360.0, 0), 0);
-        assert_eq!(budget, 0.0);
-    }
-}
+mod vr_mirror_tests;
 
 /// How long after a notch of the mouse wheel that zoomed the next one still counts as the same
 /// turn of the wheel (a turn sends its notches some 20-100 ms apart).

@@ -322,7 +322,7 @@ pub(crate) fn spawn_player_prepared(
     let mut host = vehicle_host(args, world, &vt);
     // (before the scripts' {init}, which asks for its fonts: one not found then stays not found)
     host.font_lib = Some(fonts.clone());
-    if args.lan_host.is_none() && args.lan_join.is_none() && args.server.is_none() {
+    if args.lan_host.is_none() && args.lan_join.is_none() {
         host.font_fallback = crate::game_lists::saved_font(&vt.def.path);
     }
     let mut vehicle = omsi_sim::VehicleInstance::new(vt.clone(), host);
@@ -428,8 +428,7 @@ pub(crate) fn spawn_player_prepared(
                 return Some(h as f64);
             }
         }
-        let terrain = d.ground.terrains.get(&(tx, ty))?;
-        Some(terrain.sample(lx, ly) as f64)
+        d.ground.terrain_height(x, y)
     }));
     // what the wheels stand on: the faces of the roads and surface objects themselves,
     // and the terrain where it is not cut away under them (the streamer keeps both maps to
@@ -572,7 +571,7 @@ pub(crate) fn spawn_player_prepared(
     }
     log_debug_meshes(&p.vehicle);
     log_debug_props(&p.vehicle);
-    p.driver = crate::driver::DriverFigure::new(world, renderer, scene, &p.vehicle, 0);
+    p.driver = crate::driver::DriverFigure::new_player(world, renderer, scene, &p.vehicle);
     p.sync_transforms(
         renderer,
         scene,
@@ -786,7 +785,10 @@ fn new_player(
             .collect();
         log::info!("door keys: {}", keys.join(", "));
     }
-    let rail_placed_z = vehicle.position.z;
+    let rail_place = crate::rail_drive::Place {
+        z: vehicle.position.z,
+        moved: false,
+    };
     Player {
         uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         vehicle,
@@ -815,6 +817,7 @@ fn new_player(
         door_buttons: hashbrown::HashMap::new(),
         pending_trigger_frames: hashbrown::HashSet::new(),
         queued_trigger_releases: Vec::new(),
+        kneel_held: None,
         high_beam_flash_skipped: false,
         cam_before_special: None,
         held_keys: Default::default(),
@@ -823,7 +826,7 @@ fn new_player(
         hand_coupled: 0,
         rail_bound,
         rail: None,
-        rail_placed_z,
+        rail_place,
         head: Vec3::ZERO,
         head_vel: Vec3::ZERO,
         head_omega: Vec3::ZERO,
@@ -900,7 +903,7 @@ pub(crate) fn test_player(
 }
 
 #[cfg(test)]
-mod cabin_input_tests;
+pub(crate) mod cabin_input_tests;
 
 #[cfg(test)]
 mod setvar_args_tests;

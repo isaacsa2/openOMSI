@@ -177,14 +177,18 @@ pub(super) fn toggle_now_more(app: &App, id: &str) -> Option<bool> {
     let s = &app.settings;
     Some(match id {
         "ai_greet" => s.ai_greet,
+        "ai_varied_days" => s.ai_varied_days,
         "player_collisions" => s.player_collisions,
         "tyre_dust" => s.tyre_dust,
         "touch_camera_drag" => s.touch_camera_mode != "arrows",
         "touch_camera_arrows" => s.touch_camera_mode != "drag",
         "touch_camera_return" => s.touch_camera_return,
         "touch_steer_calm" => s.touch_steer_calm,
+        "touch_hide_with_pad" => s.touch_hide_with_pad,
         "touch_on_foot_hud" => s.touch_on_foot_hud,
         "rear_door_boarding" => s.rear_door_boarding,
+        "lan_player_teleport" => s.lan_player_teleport,
+        "pax_stand_near_stop" => s.pax_stand_near_stop,
         "touch_classic_wheel" => s.touch_hud.classic_wheel,
         "touch_classic_pedals" => s.touch_hud.classic_pedals,
         "metar_sun_sync" => s.metar_sun_sync,
@@ -207,12 +211,38 @@ pub(super) fn toggle_set_more(
     bit: String,
 ) -> Option<(&'static str, String)> {
     match id {
+        // (at once: the AI's bus comes at its next departure, or goes off the road)
+        "extra_bus" => {
+            app.settings.extra_bus = on;
+            if let Some(s) = app.session.schedule.as_mut() {
+                s.sim.set_extra_bus(on);
+            }
+            Some(("extra_bus", bit))
+        }
+        "audio_headphones" => {
+            app.settings.audio_headphones = on;
+            Some(("audio_headphones", bit))
+        }
+        "audio_acoustics" => {
+            app.settings.audio_acoustics = on;
+            Some(("audio_acoustics", bit))
+        }
         "ai_greet" => {
             app.settings.ai_greet = on;
             if let Some(t) = app.session.traffic.as_mut() {
                 t.drivers_greet = on;
             }
             Some(("ai_greet", bit))
+        }
+        "ai_varied_days" => {
+            app.settings.ai_varied_days = on;
+            if let Some(t) = app.session.traffic.as_mut() {
+                t.varied_days = on;
+            }
+            if let Some(h) = app.session.humans.as_mut() {
+                h.varied_days = on;
+            }
+            Some(("ai_varied_days", bit))
         }
         "player_collisions" => {
             app.settings.player_collisions = on;
@@ -242,9 +272,23 @@ pub(super) fn toggle_set_more(
             app.settings.touch_steer_calm = on;
             Some(("touch_steer_calm", bit))
         }
+        "touch_hide_with_pad" => {
+            app.settings.touch_hide_with_pad = on;
+            Some(("touch_hide_with_pad", bit))
+        }
         "touch_on_foot_hud" => {
             app.settings.touch_on_foot_hud = on;
             Some(("touch_on_foot_hud", bit))
+        }
+        "pax_stand_near_stop" => {
+            app.settings.pax_stand_near_stop = on;
+            (app.session.humans.iter_mut()).for_each(|h| h.stand_near_stop = on);
+            Some(("pax_stand_near_stop", bit))
+        }
+        "lan_player_teleport" => {
+            app.settings.lan_player_teleport = on;
+            app.tell_teleport_policy();
+            Some(("lan_player_teleport", bit))
         }
         "rear_door_boarding" => {
             app.settings.rear_door_boarding = on;

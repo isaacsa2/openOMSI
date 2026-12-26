@@ -190,6 +190,8 @@ pub struct Renderer {
     temporal: Option<TemporalState>,
     temporal_failed: bool,
     temporal_window: bool,
+    /// Belongs to the opened device, even when its pipelines are rebuilt for another upscaler.
+    vulkan_for_fsr4: bool,
     /// Strength of the glow around nightmap-lit surfaces, from `Settings::nightmap_glow`. The
     /// renderer keeps it separately from the lighting so a view that is not the player's own
     /// (a mirror, a photo, an off-screen picture) can leave it out.
@@ -265,6 +267,7 @@ pub struct Renderer {
     mip_pipeline: wgpu::RenderPipeline,
     /// The same for text and script textures (`MipAverage::Independent`).
     mip_text_pipeline: wgpu::RenderPipeline,
+    mip_screen_pipeline: wgpu::RenderPipeline,
     mip_layout: wgpu::BindGroupLayout,
     mip_sampler: wgpu::Sampler,
     /// The headset's pictures: the heading (degrees) the `[matl_envmap]` sphere maps are
@@ -713,8 +716,8 @@ impl Renderer {
             return full;
         }
         let snowy = pipelines::dry::snowy_frame(f.lighting, f.enhanced);
-        if let Some(d) = self.dry_shading.as_ref().filter(|_| snowy) {
-            return d.get_snowy(&self.device, full).unwrap_or(full);
+        if let Some((d, look)) = self.dry_shading.as_ref().zip(snowy) {
+            return d.get_snowy(&self.device, full, look).unwrap_or(full);
         }
         self.dry_shading
             .as_ref()
@@ -868,14 +871,14 @@ impl Renderer {
     }
 
     /// The upscaler the window's picture goes through now, as the frame rate names it: DLSS or
-    /// FSR 3 while it runs, FSR 1 while it scales the picture up, else None (the standard one).
+    /// the FSR that runs, FSR 1 while it scales the picture up, else None (the standard one).
     pub fn upscaler_in_use(&self, width: u32, height: u32) -> Option<&'static str> {
         match self
             .options
             .temporal
             .filter(|_| self.temporal_pipes.is_some() && !self.temporal_failed)
         {
-            Some(t) => Some(t.upscaler.label()),
+            Some(t) => Some(self.fsr_label().unwrap_or_else(|| t.upscaler.label())),
             None => self.fsr_active(width, height).then_some("FSR 1"),
         }
     }
