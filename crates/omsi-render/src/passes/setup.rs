@@ -347,6 +347,7 @@ impl Renderer {
         self.prepare_coronas(
             scene,
             lighting.night,
+            enhanced_frame,
             lighting
                 .inside
                 .as_ref()

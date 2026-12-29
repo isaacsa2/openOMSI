@@ -1153,6 +1153,7 @@ impl Renderer {
         &self,
         scene: &mut Scene,
         night: f32,
+        enhanced: bool,
         cab: Option<&(DVec3, f64, [f32; 6])>,
         sun_glow: bool,
     ) {
@@ -1221,10 +1222,20 @@ impl Renderer {
                     // brightness (the shader takes the viewing angle and clamps it to 1)
                     c.brightness * (night * night + 0.8) * 0.6
                 };
+                // (a lamp in the plain pictures: its light by day as the screen shows OMSI's;
+                // the snowflakes and the sun's glow keep theirs. A star's size goes with its
+                // strength in the shader, and stays as it was)
+                let lamp = !enhanced
+                    && !(c.beam || c.halo || c.cone_cos < -1.5 || c.flags & SUN_GLOW_FLAG != 0);
+                let (b, size) = match plain_lamp_level(c.brightness, night) {
+                    level if lamp && level > 0.0 && c.flags & 8 != 0 => (level, c.size * b / level),
+                    level if lamp => (level, c.size),
+                    _ => (b, c.size),
+                };
                 let flags = c.flags | if c.vehicle_lamp { VEHICLE_LAMP } else { 0 };
                 GpuCorona {
                     pos: p.to_array(),
-                    size: c.size,
+                    size,
                     color: [c.color[0], c.color[1], c.color[2], b],
                     dir: [c.direction.x, c.direction.y, c.direction.z, c.cone_cos],
                     up: [c.up.x, c.up.y, c.up.z, c.rotating as f32],

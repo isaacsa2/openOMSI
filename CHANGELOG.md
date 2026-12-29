@@ -791,6 +791,9 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 
 ### Fixes
 
+- **Vanilla and Vanilla+: lamps no longer glare by day**: dashboard lamps, signals and all other lamps
+  are as bright in daylight as in OMSI 2. A lamp that OMSI 2 shows at half its strength by day was
+  drawn at nearly three quarters. At night they stay as they were.
 - **Parked cars no longer drive off through the cars around them**: a car leaves its space only when
   it has room to get out, along a curve that clears its neighbours. Otherwise it stays parked.
 - **An empty parking space is really empty**: when a parked car had driven off, your bus could still hit

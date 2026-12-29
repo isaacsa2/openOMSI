@@ -214,3 +214,88 @@ fn a_lamp_with_equal_cones_shows_from_the_side() {
         assert_ne!(picture(30.0, 30.0, 0.0), half, "enhanced: {enhanced}");
     }
 }
+
+/// Vanilla: a lamp by day is as bright as Omsi.exe draws it, at night as it was; a star keeps
+/// its size; Enhanced has its own light.
+#[test]
+#[ignore = "requires a graphics adapter; run with --ignored on a GPU host"]
+fn a_lamp_by_day_is_not_brighter_than_in_omsi() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let mut renderer = pollster::block_on(Renderer::new_with(
+        &instance,
+        None,
+        Some(wgpu::TextureFormat::Rgba8UnormSrgb),
+        RenderOptions {
+            msaa: 1,
+            ssao: false,
+            fxaa: false,
+            render_scale: 1.0,
+            ..Default::default()
+        },
+    ))
+    .expect("test renderer");
+    renderer.set_corona_texture(
+        7,
+        &Image {
+            width: 8,
+            height: 8,
+            rgba: vec![255; 8 * 8 * 4],
+            has_alpha: false,
+        },
+    );
+    let camera = Camera {
+        position: DVec3::ZERO,
+        yaw: 0.0,
+        pitch: 0.0,
+        roll: 0.0,
+        fov_deg: 90.0,
+        near: 0.1,
+        far: 100.0,
+    };
+    let mut picture = |night: f32, enhanced: bool, brightness: f32, size: f32, flags: u8| {
+        let light = Lighting {
+            enhanced,
+            shadows: false,
+            sun_dir: -Vec3::Z,
+            sun_intensity: 0.0,
+            fog_density: 0.0,
+            night,
+            sky_color: Vec3::ZERO,
+            fog_color: Vec3::ZERO,
+            ambient: Vec3::ZERO,
+            ..Default::default()
+        };
+        let mut scene = renderer.new_scene();
+        scene.coronas = vec![Corona {
+            position: DVec3::new(0.0, 3.0, 0.0),
+            size,
+            color: [1.0, 0.0, 0.0],
+            brightness,
+            flags,
+            texture: 7,
+            ..Default::default()
+        }];
+        let image = renderer
+            .render_to_image(&mut scene, 64, 64, &camera, &light)
+            .unwrap();
+        let lit = image.chunks_exact(4).filter(|px| px[0] > 8).count();
+        (image[(32 * 64 + 32) * 4] as i32, lit)
+    };
+    for (night, brightness, red) in [
+        (0.0, 0.5, 61),
+        (0.0, 1.0, 122),
+        (0.0, 2.0, 245),
+        // (as before)
+        (1.0, 0.5, 194),
+        (1.0, 1.0, 255),
+        (1.0, 2.0, 255),
+    ] {
+        let drawn = picture(night, false, brightness, 1.5, 0).0;
+        println!("night {night}, lamp {brightness}: {drawn}");
+        assert!((drawn - red).abs() <= 2, "{night} {brightness}: {drawn}");
+    }
+    // a star's size goes with OMSI's strength, 0.48 by day, whatever its light is drawn with
+    let star = picture(0.0, false, 1.0, 1.5, 8);
+    assert_eq!(star, picture(0.0, false, 1.0, 1.5 * 0.48, 0));
+    println!("Enhanced by day: {:?}", picture(0.0, true, 1.0, 1.5, 0));
+}
