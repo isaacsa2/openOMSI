@@ -64,6 +64,18 @@ pub(crate) fn keep_near_glow_visible(c: &mut Corona, eye: DVec3) {
     c.cone_cos = outer.cos();
 }
 
+/// [`keep_near_glow_visible`] for the scenery's lamps, the first `scenery` of `coronas`, and for
+/// the vehicles' known outside lamps after them. A lamp of the dashboard or the saloon keeps the
+/// cone its model declares, as in OMSI 2: widened, the telltales facing the driver showed from
+/// the street too.
+fn widen_near_glows(coronas: &mut [Corona], scenery: usize, eye: DVec3) {
+    for (i, c) in coronas.iter_mut().enumerate() {
+        if i < scenery || c.vehicle_lamp {
+            keep_near_glow_visible(c, eye);
+        }
+    }
+}
+
 /// Lighting parameters for the renderer from the daylight model.
 pub fn lighting_from(d: &Daylight, fog_range: f32) -> Lighting {
     // fog density from the weather's visibility range (an object at `range` is ~90% fogged)
@@ -448,6 +460,7 @@ pub fn collect(
         }
     }
     let vehicle_smoke = scene.smoke.len();
+    let scenery_coronas = scene.coronas.len();
     // the headlamps lent to cars without spots of their own: the nearest few alone (see
     // `AI_BEAMS`)
     // (by day they light nothing anyone sees, yet any light at all in the scene makes every
@@ -516,9 +529,7 @@ pub fn collect(
     // A signal approached from below is outside its authored cone; keep enough of its
     // glare to see the lit lens while it is close (#3795). Fog cones and halos are left
     // to the weather below.
-    for c in &mut scene.coronas {
-        keep_near_glow_visible(c, camera_pos);
-    }
+    widen_near_glows(&mut scene.coronas, scenery_coronas, camera_pos);
     // the lamps' cones in fog: drawn only while the visibility is
     // under 2 km, the fan's radius 2 m times 3 sqrt(100 / visibility) times the glow's
     // strength ((1 - ambient)^2 + 0.8) 0.6 brightness and the light's size; its colour the
@@ -1266,6 +1277,44 @@ mod near_glow_tests {
         let before = c.cone_cos;
         keep_near_glow_visible(&mut c, DVec3::new(0.0, -3.0, -1.0));
         assert_eq!(c.cone_cos, before);
+    }
+
+    /// A telltale turned up to the driver (`tilt` degrees over the level), the bus facing +y.
+    fn telltale(tilt: f32) -> Corona {
+        let (up, back) = tilt.to_radians().sin_cos();
+        Corona {
+            direction: Vec3::new(0.0, -back, up),
+            ..signal()
+        }
+    }
+
+    /// From the street in front of the bus a telltale is outside its cone and stays dark; the
+    /// signal and the headlamp seen from the same kind of angle keep the share of their glow.
+    #[test]
+    fn a_dashboard_lamp_keeps_its_cone_and_signals_and_headlamps_do_not() {
+        let street = DVec3::new(0.0, 3.0, 2.0);
+        let side = DVec3::new(0.0, 3.0, -3.0);
+        for tilt in [60.0, 75.0, 90.0] {
+            let mut widened = telltale(tilt);
+            keep_near_glow_visible(&mut widened, street);
+            assert!(
+                widened.cone_cos < signal().cone_cos,
+                "tilt {tilt}: in reach of the rule"
+            );
+            let mut lamps = [telltale(tilt)];
+            widen_near_glows(&mut lamps, 0, street);
+            assert_eq!(lamps[0].cone_cos, signal().cone_cos, "tilt {tilt}");
+        }
+        let headlamp = Corona {
+            vehicle_lamp: true,
+            ..signal()
+        };
+        let mut lamps = [signal(), headlamp, signal()];
+        widen_near_glows(&mut lamps, 1, side);
+        let mut near = signal();
+        keep_near_glow_visible(&mut near, side);
+        let cones = lamps.map(|c| c.cone_cos);
+        assert_eq!(cones, [near.cone_cos, near.cone_cos, signal().cone_cos]);
     }
 
     /// The New Flyer's side indicators declare `30 30` (#3223).

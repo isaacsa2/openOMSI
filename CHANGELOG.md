@@ -791,6 +791,9 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 
 ### Fixes
 
+- **Dashboard lamps no longer show from the street**: a rule that keeps a traffic light's glow in sight
+  while you drive up beneath it also held for the lamps inside a bus. These now show only from where
+  the model says, as in OMSI 2. Traffic lights and a vehicle's outside lamps stay as they were.
 - **Parked cars no longer drive off through the cars around them**: a car leaves its space only when
   it has room to get out, along a curve that clears its neighbours. Otherwise it stays parked.
 - **An empty parking space is really empty**: when a parked car had driven off, your bus could still hit
