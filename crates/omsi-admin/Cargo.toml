@@ -6,6 +6,8 @@ license.workspace = true
 description = "A dedicated server's administration without the game: who may do what, the admins' sessions, the operations they ask for and what became of them, the audit log, the players as the admins see them"
 
 [dependencies]
+# (the company a server runs: `company` of server.cfg)
+omsi-company = { path = "../omsi-company" }
 log.workspace = true
 ring.workspace = true
 serde.workspace = true

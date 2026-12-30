@@ -57,6 +57,8 @@ pub struct ServerCfg {
     /// Whether ordinary players may teleport their own bus via F4, minimap and entrypoints.
     /// Admins and moderators may always request self-teleports on a dedicated server.
     pub allow_player_teleport: bool,
+    /// The server runs a company (`company.json` beside `server.cfg`), managed in the web panel.
+    pub company: bool,
     /// Who may reach the web panel and its API (`admin_web`: `local`, `remote`, `off`).
     pub admin_web: omsi_admin::WebMode,
     /// Pages of these origins may act besides the server's own (`admin_web_origins`).
@@ -221,6 +223,11 @@ dispatcher_password =
 # Allow ordinary players to teleport their OWN bus (F4, minimap, entrypoints).
 # 0 = only authenticated moderators/admins; 1 = everyone. Never moves another player.
 allow_player_teleport = 0
+
+# 1: the server runs a bus company - money, a bank loan, a fleet that wears, gets dirty and
+# grows old. Players who drive a bus of its fleet earn for it. Managed in the web panel
+# (admin_web); kept in company.json beside this file
+company = 0
 
 # the web panel (http://127.0.0.1:<web_port>/admin/) and its API: local = from this machine
 # only (not through the tunnel or a proxy); remote = also over HTTPS through the proxies in
@@ -438,6 +445,7 @@ impl ServerCfg {
             moderator_password: checked_password(kv.get("moderator_password").cloned().unwrap_or_default(), "moderator_password"),
             dispatcher_password: checked_password(kv.get("dispatcher_password").cloned().unwrap_or_default(), "dispatcher_password"),
             allow_player_teleport: flag("allow_player_teleport", false),
+            company: flag("company", false),
             admin_web: web_mode(kv.get("admin_web").map(String::as_str)),
             admin_web_origins: kv.get("admin_web_origins").map(|v| v.split(';').map(|o| o.trim().trim_end_matches('/').to_string()).filter(|o| o.starts_with("https://") || o.starts_with("http://")).collect()).unwrap_or_default(),
             admin_forwarding_proxies: forwarding_proxies(kv.get("admin_trusted_proxies").map(String::as_str).unwrap_or("")),

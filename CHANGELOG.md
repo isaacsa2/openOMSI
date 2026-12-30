@@ -49,6 +49,10 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 - **See your friends in a session**: on a server or in a friend's game, the players from your friends
   list have a green icon beside their name and are green instead of purple on the Minimap and the
   city map, whatever name they play under. Both of you need the launcher open and to be signed in.
+- **A bus company on your dedicated server**: with `company = 1` in `server.cfg` the server has a
+  company with an account, a bank loan and a fleet. Players who drive its buses earn fares for it; the
+  buses wear, get dirty and grow old. Buy, wash, repair and sell them, borrow and pay back in the web
+  panel's *Company* card. Off by default.
 - **Companies in the launcher**: a new *Companies* page (under Play) lets you create your own bus
   company on your computer, with a name, a logo, a colour, a fleet (each bus with its livery and
   fleet number) and the lines it runs, with their days and hours. A company can be exported to a

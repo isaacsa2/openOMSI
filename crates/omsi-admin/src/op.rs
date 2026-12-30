@@ -5,6 +5,7 @@
 //! operation and nothing else.
 
 use crate::perm::Perm;
+use omsi_company::business::Order;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -129,6 +130,8 @@ pub enum Op {
     Traffic(TrafficOp),
     /// The passenger density (see `passenger_density`).
     PassengerDensity(f32),
+    /// The server's company (`company = 1`): its money, its fleet.
+    Company(Order),
 }
 
 /// The longest reason a player sent away reads.
@@ -204,12 +207,14 @@ impl Op {
             | Op::Unban(_) => Perm::World,
             Op::Kick { .. } | Op::Ban { .. } | Op::HwBan { .. } => Perm::Moderate,
             Op::Say(_) | Op::Tell { .. } | Op::Duty { .. } | Op::DutyOff(_) => Perm::Dispatch,
+            Op::Company(o) if o.is_dispatch() => Perm::Dispatch,
             Op::Clock(_)
             | Op::Shift(_)
             | Op::Speed(_)
             | Op::Weather(_)
             | Op::Traffic(_)
-            | Op::PassengerDensity(_) => Perm::World,
+            | Op::PassengerDensity(_)
+            | Op::Company(_) => Perm::World,
         }
     }
 
@@ -230,6 +235,7 @@ impl Op {
             Op::Weather(_) => "weather",
             Op::Traffic(_) => "traffic",
             Op::PassengerDensity(_) => "passenger_density",
+            Op::Company(_) => "company",
         }
     }
 
@@ -295,6 +301,7 @@ impl Op {
             Op::Traffic(TrafficOp::Density(n)) => format!("traffic {n}"),
             Op::Traffic(TrafficOp::Clear) => "clear the AI traffic".into(),
             Op::PassengerDensity(d) => format!("passenger density {d}"),
+            Op::Company(o) => clean(&o.summary(), 200),
         }
     }
 
@@ -404,6 +411,10 @@ impl Op {
                 stop: place("stop")?,
             },
             "duty_off" => Op::DutyOff(target()?),
+            "company" => Op::Company(
+                serde_json::from_value(v.clone())
+                    .map_err(|e| format!("company: {e}"))?,
+            ),
             "clock" => {
                 let s = in_range("seconds", 0.0, 86_400.0)?;
                 Op::Clock(s % 86_400.0)

@@ -8,6 +8,7 @@
 //! Nothing here knows the game's `App`, the renderer or the network.
 
 mod base64;
+pub mod business;
 mod id;
 pub use id::new as new_id;
 mod logo;

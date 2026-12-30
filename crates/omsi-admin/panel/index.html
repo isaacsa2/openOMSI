@@ -6,6 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <title>openOMSI server administration</title>
 <link rel="stylesheet" href="panel.css">
+<script src="company.js" defer></script>
 <script src="panel.js" defer></script>
 </head>
 <body>
@@ -141,6 +142,68 @@
           <button type="button" id="pax-go" data-perm="world" data-t="set">Set</button>
         </div>
       </fieldset>
+    </section>
+
+    <section class="card wide" id="company" hidden>
+      <h2><span data-t="company">Company</span> <small id="co-title"></small></h2>
+      <div class="co-grid">
+        <div>
+          <h3 data-t="coOverview">Account</h3>
+          <dl class="facts" id="co-facts"></dl>
+        </div>
+        <form id="co-bank-form">
+          <h3 data-t="coBank">Bank</h3>
+          <label><span data-t="coAmount">Amount</span>
+            <input id="co-amount" type="number" min="1" max="10000000" step="1" inputmode="numeric" required></label>
+          <div class="row">
+            <button type="submit" id="co-borrow" data-perm="world" data-t="coBorrow">Borrow</button>
+            <button type="submit" id="co-repay" data-perm="world" data-t="coRepay">Pay back</button>
+          </div>
+          <p class="hint" data-t="coBankHint"></p>
+        </form>
+        <form id="co-buy-form">
+          <h3 data-t="coMarket">Buy a bus</h3>
+          <label><span data-t="coFile">Bus file</span>
+            <input id="co-file" list="co-files" maxlength="260" placeholder="Vehicles/MAN_SD200/MAN_SD77.bus" autocomplete="off" required></label>
+          <datalist id="co-files"></datalist>
+          <div class="row">
+            <label><span data-t="coNumber">Fleet number</span>
+              <input id="co-number" maxlength="12" autocomplete="off"></label>
+            <label><span data-t="coSize">Size</span>
+              <select id="co-size"><option value="midi" data-t="midi">Midi</option><option value="solo" data-t="solo" selected>Standard</option><option value="articulated" data-t="articulated">Articulated</option></select></label>
+            <label><span data-t="coAge">Age (months, 0 = new)</span>
+              <input id="co-months" type="number" min="0" max="240" step="1" value="0" inputmode="numeric" required></label>
+          </div>
+          <p><span data-t="coPrice">Price</span>: <output id="co-price">—</output></p>
+          <button type="submit" data-perm="world" data-t="coBuy">Buy</button>
+          <p class="hint" data-t="coMarketHint"></p>
+        </form>
+        <div>
+          <form id="co-rates-form">
+            <h3 data-t="coRates">Fare and wage</h3>
+            <div class="row">
+              <label><span data-t="coFare">Fare of a passenger</span>
+                <input id="co-fare" type="number" min="0" max="100" step="0.05" inputmode="decimal" required></label>
+              <label><span data-t="coWage">Driver's wage per km</span>
+                <input id="co-wage" type="number" min="0" max="100" step="0.05" inputmode="decimal" required></label>
+            </div>
+            <button type="submit" data-perm="world" data-t="set">Set</button>
+          </form>
+          <form id="co-name-form">
+            <label><span data-t="coName">Company name</span>
+              <input id="co-name" maxlength="48" autocomplete="off" required></label>
+            <button type="submit" data-perm="world" data-t="coRename">Rename</button>
+          </form>
+        </div>
+      </div>
+      <h3 data-t="coFleet">Fleet</h3>
+      <div class="scroll"><table id="co-fleet"></table></div>
+      <h3 data-t="coDrivers">Drivers</h3>
+      <div class="scroll"><table id="co-drivers"></table></div>
+      <h3 data-t="coDays">Last days</h3>
+      <div class="scroll"><table id="co-days"></table></div>
+      <h3 data-t="coLedger">Account movements</h3>
+      <ul id="co-ledger" class="list events"></ul>
     </section>
 
     <section class="card" id="events-card">

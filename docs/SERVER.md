@@ -265,6 +265,7 @@ A game is told only the ones near its player. Players on an older release see th
 | `admin_password` | empty | Password of the admin role. At least 12 characters. Empty: no admin. |
 | `moderator_password` | empty | Password of the moderator role. At least 12 characters. Empty: no moderators. One equal to `admin_password` gives the admin role. |
 | `dispatcher_password` | empty | Password of the dispatcher role, for the [web panel](#web-panel) only. At least 12 characters. Empty: no dispatchers. One equal to another role's password gives that role. |
+| `company` | `0` | `1`: the server runs a bus company, managed in the web panel ([Company](#company)). |
 | `admin_web` | `local` (missing: `off`) | Who reaches the web panel: `local`, `remote` or `off` ([Web panel](#web-panel)). |
 | `admin_web_origins` | empty | Other `https://` sites whose pages may use the admin API, separated by `;`. |
 | `admin_trusted_proxies` | empty (this machine) | Proxies whose word about a request's source is believed, separated by `;`. |
@@ -482,6 +483,7 @@ All JSON on the web port. The login token goes in `Authorization: Bearer <token>
 | `POST /api/admin/ops` (an operation) | `202 {"op"}` queued. `400` invalid, `403` not for this role, `503` too many waiting. |
 | `GET /api/admin/ops/<id>` | `200 {"op"}`. `404` no longer kept (the audit log has it). |
 | `GET /api/admin/bans` | `403` for a dispatcher. `200 {"bans": [{"id", "name", "reason", "by", "at", "until", "scope"}], "age_ms"}`. No identifiers. |
+| `GET /api/admin/company` | `200 {"company"}`: the account, the fleet, the drivers, the last days and movements. `null` with `company = 0`. |
 | `GET /api/admin/chat?after=<seq>` | `200 {"chat": [{"seq", "at", "id", "name", "text"}]}`: the last 300 lines after `seq`; `id` is null for the server's own. |
 | `GET /api/admin/events?audit_after=<seq>` | `200 {"ops": the last 50 records, "audit": entries after seq}`. A dispatcher gets their own records and no audit entries. |
 
@@ -507,8 +509,25 @@ Operations for `POST /api/admin/ops`:
 | `{"op": "weather", "next": true}` / `{"op": "weather", "file": "Weather/#CAVOK.owt"}` | admin |
 | `{"op": "traffic", "density": 40}` / `{"op": "traffic", "clear": true}` | admin |
 | `{"op": "passenger_density", "value": 1.5}` (0 to 3) | admin |
+| `{"op": "company", "action": "wash", "id": "…"}` / `"assign"` with `"id"`, `"driver"` | dispatcher |
+| `{"op": "company", "action": "buy", "bus": "Vehicles/….bus", "number": "101", "size": "midi"\|"solo"\|"articulated", "months": 0}` / `"sell"` or `"repair"` with `"id"` / `"borrow"` or `"repay"` with `"amount"` / `"rates"` with `"fare"`, `"wage_km"` / `"rename"` with `"name"` | admin |
 
 `hwban`'s `scope` defaults to `session`. `hours` is 1 to 8784; without it the ban holds until lifted.
+
+### Company
+
+With `company = 1` the server runs one bus company, and everybody who drives a bus of its fleet earns for it. It is off by default. The **Company** card of the web panel shows and manages it:
+
+- **Account**: the balance, what came in and went out each day, and the last movements. It starts with 80,000, in whatever money your server calls it.
+- **Bank**: borrow up to 20,000 plus half the fleet's value. The debt costs 0.2 % a day. After 7 days in a row below zero the bank lends no more.
+- **Fleet**: buy buses, new or used, by their file. A player who takes the wheel of that file drives the company's bus, if one is free and in order. Keep a bus for one player with **Kept for**. One bus is driven by one player at a time.
+- **Wear, dirt and age**: driving wears a bus (an old one faster) and makes it dirty. Passengers pay less in a dirty bus. Below 25 % condition a bus stays in until it is repaired. Each day the server runs, every bus ages a month: it is worth less, costs more upkeep, and a repair no longer makes it new.
+- **Income**: the fare of each passenger who gets on, and a payment for each kilometre on a tour. Energy and the drivers' wages go out.
+
+A driver reads in the chat which company bus they have. A bus is washed, repaired or sold while nobody drives it.
+Days the server is off cost nothing. The company is kept in `company.json` beside `server.cfg`, written at least once a minute; delete the file with the server off to begin again. A file the server cannot read is left as it is, and the company stays off.
+
+> **Note:** Passengers and positions are what the players' games report, and a driver is known by name only. Do not use the company for prizes.
 
 ### Local tool: POST /admin
 

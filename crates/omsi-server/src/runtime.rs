@@ -1259,6 +1259,7 @@ fn run(
         let wait = pacer.after_tick(Instant::now()).wait;
         net.session_mut().sleep(wait);
     }
+    admin::close_company();
     net.session_mut().leave();
     if let Some(streamer) = streamer {
         streamer.stop();

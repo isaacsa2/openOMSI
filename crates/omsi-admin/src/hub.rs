@@ -8,6 +8,7 @@ use crate::auth::Auth;
 use crate::op::{Op, Target};
 use crate::perm::{Perm, Role};
 use crate::players::Player;
+use omsi_company::business::{Office, Order};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -262,6 +263,7 @@ pub struct Hub {
     queue: Mutex<VecDeque<Job>>,
     records: Mutex<VecDeque<OpRecord>>,
     chat: Mutex<VecDeque<ChatLine>>,
+    company: Mutex<Option<Office>>,
     next: AtomicU64,
 }
 
@@ -279,6 +281,7 @@ impl Hub {
             queue: Mutex::new(VecDeque::new()),
             records: Mutex::new(VecDeque::new()),
             chat: Mutex::new(VecDeque::new()),
+            company: Mutex::new(None),
             next: AtomicU64::new(1),
         }
     }
@@ -317,6 +320,23 @@ impl Hub {
 
     pub fn take_profiles(&self) -> Vec<ProfileRequest> {
         lock(&self.profile_queue).drain(..).collect()
+    }
+
+    /// The company this server runs (None: none, `company = 0`). The web's threads only read
+    /// it; the loop alone changes it.
+    pub fn company(&self) -> MutexGuard<'_, Option<Office>> {
+        lock(&self.company)
+    }
+
+    /// The loop does an admin's order on the company.
+    pub fn company_order(&self, order: &Order) -> Outcome {
+        match self.company().as_mut() {
+            None => Outcome::rejected("this server runs no company (company = 0 in server.cfg)"),
+            Some(o) => match o.order(order, crate::unix_now()) {
+                Ok(m) => Outcome::applied(m),
+                Err(e) => Outcome::rejected(format!("{e:#}")),
+            },
+        }
     }
 
     pub fn auth(&self) -> MutexGuard<'_, Auth> {

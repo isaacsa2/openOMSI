@@ -3066,6 +3066,7 @@ name = "omsi-company"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "log",
  "png 0.18.1",
  "serde",
  "serde_json",

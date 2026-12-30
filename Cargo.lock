@@ -3560,6 +3560,7 @@ name = "omsi-admin"
 version = "0.1.0"
 dependencies = [
  "log",
+ "omsi-company",
  "ring",
  "serde",
  "serde_json",
@@ -3747,6 +3748,7 @@ name = "omsi-company"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "log",
  "png",
  "serde",
  "serde_json",
@@ -4340,6 +4342,7 @@ dependencies = [
  "omsi-admin",
  "omsi-career",
  "omsi-cfg",
+ "omsi-company",
  "omsi-content",
  "omsi-geometry",
  "omsi-lan",

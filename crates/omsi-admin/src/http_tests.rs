@@ -728,6 +728,48 @@ fn operations_by_role_and_their_records() {
     );
 }
 
+/// The company's money is the admin's, its buses' daily care a dispatcher's too; a server
+/// without one says so.
+#[test]
+fn the_company_by_role() {
+    let (h, cfg) = (hub(), WebCfg::default());
+    let desk = login(&h, &cfg, "desk secret");
+    let admin = login(&h, &cfg, "admin secret");
+    let ask = |token: &str, body: Value| {
+        R::post("/api/admin/ops", body)
+            .token(token)
+            .send(&h, &cfg)
+            .0
+    };
+    let borrow = json!({"op": "company", "action": "borrow", "amount": 500});
+    let wash = json!({"op": "company", "action": "wash", "id": "a1"});
+    assert_eq!(ask(&desk, borrow.clone()), "403 Forbidden");
+    assert_eq!(ask(&desk, wash), "202 Accepted");
+    assert_eq!(ask(&admin, borrow), "202 Accepted");
+    assert_eq!(
+        ask(&admin, json!({"op": "company", "action": "print_money"})),
+        "400 Bad Request"
+    );
+    let crate::op::Op::Company(order) = h.take(10).remove(1).op else {
+        panic!("not the company's");
+    };
+    assert_eq!(h.company_order(&order).status, Status::Rejected);
+    assert_eq!(
+        R::get("/api/admin/company").send(&h, &cfg).0,
+        "401 Unauthorized"
+    );
+    let (_, v) = R::get("/api/admin/company").token(&desk).send(&h, &cfg);
+    assert_eq!(v["company"], Value::Null);
+
+    let file = std::env::temp_dir().join(format!("omsi-admin-company-{}", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    *h.company() = Some(omsi_company::business::Office::open(&file).unwrap());
+    assert_eq!(h.company_order(&order).status, Status::Applied);
+    let (_, v) = R::get("/api/admin/company").token(&desk).send(&h, &cfg);
+    assert_eq!(v["company"]["loan"], 500);
+    let _ = std::fs::remove_file(&file);
+}
+
 /// A dispatcher gives duties and talks, each noted; the players, the bans and the world
 /// are not theirs to touch.
 #[test]
@@ -828,6 +870,7 @@ fn the_panels_files() {
         ("/admin/", "text/html"),
         ("/admin/index.html", "text/html"),
         ("/admin/panel.js", "text/javascript"),
+        ("/admin/company.js", "text/javascript"),
         ("/admin/panel.css", "text/css"),
     ] {
         let r = handle(
