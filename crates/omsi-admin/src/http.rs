@@ -355,7 +355,7 @@ fn age_ms(at: Option<Instant>) -> Value {
 
 /// The panel's files (`panel/`): a page, its script and its style - nothing secret, and only
 /// where the API may be reached.
-const PANEL: [(&str, &str, &str); 3] = [
+const PANEL: [(&str, &str, &str); 4] = [
     (
         "/admin/",
         "text/html; charset=utf-8",
@@ -365,6 +365,11 @@ const PANEL: [(&str, &str, &str); 3] = [
         "/admin/panel.js",
         "text/javascript; charset=utf-8",
         include_str!("../panel/panel.js"),
+    ),
+    (
+        "/admin/company.js",
+        "text/javascript; charset=utf-8",
+        include_str!("../panel/company.js"),
     ),
     (
         "/admin/panel.css",
@@ -553,6 +558,10 @@ fn get(hub: &Hub, req: &Request, s: &SessionInfo, path: &str) -> Response {
                 "200 OK",
                 json!({ "players": found, "total": snap.players.len(), "age_ms": age_ms(snap.at) }),
             )
+        }
+        "/api/admin/company" => {
+            let view = hub.company().as_ref().map(|c| c.view());
+            json_answer("200 OK", json!({ "company": view }))
         }
         "/api/admin/chat" => {
             let after = req.param("after").and_then(|v| v.parse().ok()).unwrap_or(0);

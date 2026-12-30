@@ -51,4 +51,15 @@ legend { color: var(--muted); padding: 0 4px; }
 .status.pending { color: var(--pending); } .status.queued { color: var(--muted); }
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); max-width: min(92vw, 440px); }
 dialog::backdrop { background: rgba(0,0,0,.5); }
+.card.wide { grid-column: 1 / -1; }
+.co-grid { display: grid; gap: 8px 24px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-bottom: 14px; }
+.co-grid form + form { margin-top: 14px; }
+.scroll { overflow-x: auto; margin: 4px 0 14px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th { color: var(--muted); font-size: 13px; font-weight: normal; }
+th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td .row { margin: 0; }
+td select { width: auto; max-width: 180px; }
+meter { width: 70px; vertical-align: middle; }
+.facts dd.minus { color: var(--danger); }
 @media (max-width: 480px) { main { padding: 10px; } .card { padding: 12px; } }

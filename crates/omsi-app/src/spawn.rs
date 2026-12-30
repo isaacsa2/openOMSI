@@ -136,7 +136,7 @@ impl PreparedPlayer {
     pub(crate) fn load(args: &Args) -> Result<Self> {
         let bus = args.bus.as_deref().context("no vehicle selected")?;
         let path = player_bus_path(&args.root, bus)?;
-        let ty = Arc::new(omsi_sim::VehicleType::load(&args.root, &path)?);
+        let ty = Arc::new(crate::game_panels::device_editor::load_type(args, &path)?);
         let parts = load_coupled_types(&args.root, ty.clone());
         Ok(Self {
             ty,
@@ -322,9 +322,7 @@ pub(crate) fn spawn_player_prepared(
     let mut host = vehicle_host(args, world, &vt);
     // (before the scripts' {init}, which asks for its fonts: one not found then stays not found)
     host.font_lib = Some(fonts.clone());
-    if args.lan_host.is_none() && args.lan_join.is_none() {
-        host.font_fallback = crate::game_lists::saved_font(&vt.def.path);
-    }
+    host.font_fallback = crate::game_lists::saved_font(&vt.def.path);
     let mut vehicle = omsi_sim::VehicleInstance::new(vt.clone(), host);
     // place at the entry point
     place_at_entry_point(args, world, &mut vehicle);
@@ -896,6 +894,8 @@ pub(crate) fn test_player(
         skinned: vec![],
         damaged: vec![],
         glass_cracks: vec![],
+        broken_panes: vec![],
+        breaking: vec![],
         damage_originals: vec![],
         scratch_layers: vec![],
         wheels: vec![],

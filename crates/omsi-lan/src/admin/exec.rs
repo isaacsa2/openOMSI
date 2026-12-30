@@ -71,9 +71,10 @@ pub fn perm_of(a: &Action) -> Perm {
     }
 }
 
-/// The action of an operation of the web panel (the same the game's menu sends).
-pub fn action_of(op: &Op) -> Action {
-    match op {
+/// The action of an operation of the web panel (the same the game's menu sends); None for the
+/// company's, which the menu does not have.
+pub fn action_of(op: &Op) -> Option<Action> {
+    Some(match op {
         Op::Kick { target, reason } => Action::Kick {
             id: target.id,
             ban: false,
@@ -120,7 +121,8 @@ pub fn action_of(op: &Op) -> Action {
         Op::Traffic(TrafficOp::Density(n)) => Action::Traffic(n.to_string()),
         Op::Traffic(TrafficOp::Clear) => Action::Traffic("clear".into()),
         Op::PassengerDensity(d) => Action::PassengerDensity(*d),
-    }
+        Op::Company(_) => return None,
+    })
 }
 
 /// The player an action is for.
@@ -177,6 +179,7 @@ pub fn players(lan: &LanSession, adm: &ServerAdmin) -> Vec<Player> {
                 aboard: q.walker.and_then(|w| w.aboard).map(|a| a.owner),
                 online_secs: p.joined.elapsed().as_secs(),
                 voice_muted: lan.voice_muted(q.id),
+                ping_ms: lan.ping(q.id),
                 admin: adm.admins.get(&q.id).copied(),
             }
         })
@@ -343,7 +346,20 @@ pub fn run_job(
         );
         return;
     }
-    let action = action_of(&job.op);
+    // (its role was checked as it was submitted)
+    if let Op::Company(order) = &job.op {
+        report(
+            lan,
+            Some(hub),
+            &job.actor,
+            job.id,
+            &hub.company_order(order),
+        );
+        return;
+    }
+    let Some(action) = action_of(&job.op) else {
+        return;
+    };
     run(
         lan,
         adm,
@@ -650,14 +666,14 @@ mod tests {
                 target: t,
                 reason: Some("x".into())
             }),
-            Action::parse("kick 3 x").unwrap()
+            Action::parse("kick 3 x")
         );
         assert_eq!(
             action_of(&Op::Ban {
                 target: t,
                 reason: None
             }),
-            Action::parse("ban 3").unwrap()
+            Action::parse("ban 3")
         );
         assert_eq!(
             action_of(&Op::Duty {
@@ -667,23 +683,23 @@ mod tests {
                 trip: 2,
                 stop: 7
             }),
-            Action::parse("duty 3 12 ZOB%201 2 7").unwrap()
+            Action::parse("duty 3 12 ZOB%201 2 7")
         );
         assert_eq!(
             action_of(&Op::DutyOff(t)),
-            Action::parse("duty-off 3").unwrap()
+            Action::parse("duty-off 3")
         );
         assert_eq!(
             action_of(&Op::Clock(30600.0)),
-            Action::parse("clock 30600").unwrap()
+            Action::parse("clock 30600")
         );
         assert_eq!(
             action_of(&Op::Traffic(TrafficOp::Clear)),
-            Action::parse("traffic clear").unwrap()
+            Action::parse("traffic clear")
         );
         assert_eq!(
             action_of(&Op::PassengerDensity(1.5)),
-            Action::parse("passengers 1.5").unwrap()
+            Action::parse("passengers 1.5")
         );
     }
 }

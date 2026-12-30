@@ -31,6 +31,10 @@ pub struct ServerCfg {
     pub port: u16,
     pub web_port: u16,
     pub max_players: usize,
+    /// Who takes longer than this to answer (ms; 0: nobody) for `max_ping_secs` seconds on end
+    /// is sent away.
+    pub max_ping: u32,
+    pub max_ping_secs: u32,
     pub tunnel: bool,
     /// The relay the public address is on instead of a Cloudflare quick tunnel, which is still
     /// taken when the relay has no place or does not answer (`relay`: 1 is openOMSI's own,
@@ -53,6 +57,8 @@ pub struct ServerCfg {
     /// Whether ordinary players may teleport their own bus via F4, minimap and entrypoints.
     /// Admins and moderators may always request self-teleports on a dedicated server.
     pub allow_player_teleport: bool,
+    /// The server runs a company (`company.json` beside `server.cfg`), managed in the web panel.
+    pub company: bool,
     /// Who may reach the web panel and its API (`admin_web`: `local`, `remote`, `off`).
     pub admin_web: omsi_admin::WebMode,
     /// Pages of these origins may act besides the server's own (`admin_web_origins`).
@@ -176,6 +182,11 @@ port = 27015
 web_port = 27025
 max_players = 16
 
+# A player whose ping stays above max_ping (in ms, 100 to 5000; 0 = nobody is sent away) for
+# max_ping_secs seconds (5 to 600) is warned halfway and then sent away; they may come back.
+max_ping = 0
+max_ping_secs = 20
+
 # start a free Cloudflare quick tunnel (needs cloudflared) and print its https address
 tunnel = 1
 # 1 = the public address is on openOMSI's own relay instead (docs/RELAY.md): it carries the
@@ -212,6 +223,11 @@ dispatcher_password =
 # Allow ordinary players to teleport their OWN bus (F4, minimap, entrypoints).
 # 0 = only authenticated moderators/admins; 1 = everyone. Never moves another player.
 allow_player_teleport = 0
+
+# 1: the server runs a bus company - money, a bank loan, a fleet that wears, gets dirty and
+# grows old. Players who drive a bus of its fleet earn for it. Managed in the web panel
+# (admin_web); kept in company.json beside this file
+company = 0
 
 # the web panel (http://127.0.0.1:<web_port>/admin/) and its API: local = from this machine
 # only (not through the tunnel or a proxy); remote = also over HTTPS through the proxies in
@@ -344,6 +360,14 @@ impl ServerCfg {
         crate::mods::share_maps(self.share_maps);
     }
 
+    /// The ping above which a player is sent away, if any is.
+    pub fn ping_limit(&self) -> Option<omsi_net::ping::PingLimit> {
+        (self.max_ping > 0).then_some(omsi_net::ping::PingLimit {
+            ms: self.max_ping,
+            after: self.max_ping_secs,
+        })
+    }
+
     /// `traffic_max`: the most AI vehicles the game allows (`traffic` is capped there).
     pub fn load(path: &Path, traffic_max: usize) -> Result<ServerCfg> {
         if std::fs::metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
@@ -401,6 +425,11 @@ impl ServerCfg {
             port: num("port", 27015).clamp(1, 65535) as u16,
             web_port: num("web_port", 27025).clamp(1, 65535) as u16,
             max_players: num("max_players", 16).clamp(1, 64) as usize,
+            max_ping: match num("max_ping", 0) {
+                0 => 0,
+                ms => ms.clamp(100, 5000) as u32,
+            },
+            max_ping_secs: num("max_ping_secs", 20).clamp(5, 600) as u32,
             tunnel: flag("tunnel", true),
             relay: relay(kv.get("relay").map(String::as_str).unwrap_or_default()),
             public_address: kv.get("public_address").map(|v| v.trim().trim_start_matches("http://").trim_end_matches('/').to_string()).map(|v| {
@@ -416,6 +445,7 @@ impl ServerCfg {
             moderator_password: checked_password(kv.get("moderator_password").cloned().unwrap_or_default(), "moderator_password"),
             dispatcher_password: checked_password(kv.get("dispatcher_password").cloned().unwrap_or_default(), "dispatcher_password"),
             allow_player_teleport: flag("allow_player_teleport", false),
+            company: flag("company", false),
             admin_web: web_mode(kv.get("admin_web").map(String::as_str)),
             admin_web_origins: kv.get("admin_web_origins").map(|v| v.split(';').map(|o| o.trim().trim_end_matches('/').to_string()).filter(|o| o.starts_with("https://") || o.starts_with("http://")).collect()).unwrap_or_default(),
             admin_forwarding_proxies: forwarding_proxies(kv.get("admin_trusted_proxies").map(String::as_str).unwrap_or("")),
@@ -1164,6 +1194,7 @@ mod cfg_tests {
         assert!(!load(DEFAULT_CFG).share_maps);
         assert!(!load("share_maps = 0\n").share_maps);
     }
+
     /// Voice chat is on in a new file and stays off in an old one that does not name it (an
     /// update opens nothing); the keys of the earlier outside voice server do nothing; a wrong
     /// range is cut to what the relay takes.

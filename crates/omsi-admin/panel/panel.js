@@ -64,6 +64,9 @@ const T = {
   },
 };
 
+Object.assign(T.en, company.texts.en);
+Object.assign(T.pt, company.texts.pt);
+
 const $ = (id) => document.getElementById(id);
 let lang = (sessionStorage.getItem("lang") || (navigator.language || "en")).toLowerCase().startsWith("pt") ? "pt" : "en";
 const t = (k, vars) => {
@@ -175,7 +178,7 @@ async function refresh() {
   const run = (S.run = (S.run || 0) + 1);
   if (!document.hidden) {
     const q = encodeURIComponent($("search").value.trim());
-    const [st, pl, ev, bn] = await Promise.all([api("GET", "/api/admin/state"), api("GET", "/api/admin/players?q=" + q), api("GET", "/api/admin/events?audit_after=" + S.audit), may("moderate") ? api("GET", "/api/admin/bans") : null]);
+    const [st, pl, ev, bn] = await Promise.all([api("GET", "/api/admin/state"), api("GET", "/api/admin/players?q=" + q), api("GET", "/api/admin/events?audit_after=" + S.audit), may("moderate") ? api("GET", "/api/admin/bans") : null, company.refresh()]);
     if (!S.token) return;
     if (st && st.status === 200) { S.session = st.data.session; S.server = st.data.server; S.age = st.data.age_ms; }
     if (pl && pl.status === 200) { S.players = pl.data.players; S.total = pl.data.total; }
@@ -238,6 +241,7 @@ function render() {
   renderPlayers();
   renderBans();
   renderEvents();
+  company.render();
 }
 
 function renderBans() {
@@ -423,6 +427,7 @@ function wire() {
   $("traffic-go").addEventListener("click", () => op({ op: "traffic", density: Number($("traffic").value) }));
   $("traffic-clear").addEventListener("click", () => confirmThen(t("confirmClear"), () => op({ op: "traffic", clear: true })));
   $("pax-go").addEventListener("click", () => op({ op: "passenger_density", value: Number($("pax").value) }));
+  company.wire();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 

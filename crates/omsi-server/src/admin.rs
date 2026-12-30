@@ -38,6 +38,13 @@ pub fn start_administration(cfg: &ServerCfg, path: &Path, traffic_max: usize, ve
         omsi_admin::Auth::new(pw, Default::default()),
         omsi_admin::Audit::new(audit, 1 << 20),
     ));
+    if cfg.company {
+        // (a file that cannot be read is left alone: no company rather than a new one over it)
+        match omsi_company::business::Office::open(&cfg.dir.join("company.json")) {
+            Ok(office) => *hub.company() = Some(office),
+            Err(e) => log::error!("server: the company is off: {e:#}"),
+        }
+    }
     omsi_lan::admin::install_hub(hub.clone());
     if cfg.relay.is_some() && !cfg.tunnel {
         log::warn!("server: relay is set but tunnel = 0: no public address is opened");
@@ -174,6 +181,45 @@ pub fn start_public_list(cfg: &ServerCfg, version: &str) {
     }
 }
 
+/// The company's second: what the players at the wheel of its buses did, and a word to those
+/// it concerns.
+fn tick_company(hub: &omsi_admin::Hub, lan: &mut omsi_net::LanSession) {
+    let mut company = hub.company();
+    let Some(office) = company.as_mut() else {
+        return;
+    };
+    let seen: Vec<omsi_company::business::Seen> = lan
+        .peers()
+        .filter(|p| p.has_info && p.has_pose && p.pose.walker.is_none() && p.pose.has_vehicle())
+        .map(|p| omsi_company::business::Seen {
+            conn: p.conn,
+            player: &p.pose.name,
+            bus: &p.pose.bus,
+            on_tour: !p.pose.tour.is_empty(),
+            passengers: p.pose.passengers,
+            x: p.pose.x,
+            y: p.pose.y,
+        })
+        .collect();
+    let say = office.tick(std::time::Instant::now(), omsi_admin::unix_now(), &seen);
+    drop(company);
+    for (conn, text) in say {
+        let id = lan.peers().find(|p| p.conn == conn).map(|p| p.pose.id);
+        if let Some(Err(e)) = id.map(|id| lan.say_to(id, "Company", &text)) {
+            log::info!("company: {e}");
+        }
+    }
+}
+
+/// The server ends: what the drivers earned since the last minute goes into the books.
+pub fn close_company() {
+    if let Some(hub) = omsi_lan::admin::hub() {
+        if let Some(office) = hub.company().as_mut() {
+            office.close(omsi_admin::unix_now());
+        }
+    }
+}
+
 /// Publish player and simulation summaries once per wall-clock interval.
 /// All snapshots and authorization remain owned by the authoritative host.
 #[allow(clippy::too_many_arguments)]
@@ -204,6 +250,7 @@ pub fn publish_status(
                 hub.chat((!mine).then_some(id), &name, &text);
             }
         }
+        tick_company(&hub, lan);
         let state = admin_state(
             time,
             lan.clock_speed,

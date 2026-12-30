@@ -166,10 +166,23 @@ Admins change it while the server runs with `passengers <factor>`. Nobody alread
 | `port` | `27015` | UDP port of the session. The same number on TCP carries the mods and players' buses. |
 | `web_port` | `27025` | TCP port of the web gateway: status, icon, WebSocket players, web panel. If it is taken, the server picks another and logs which. |
 | `max_players` | `16` | Player limit, 1 to 64. |
+| `max_ping` | `0` | Highest ping in ms, 100 to 5000. Who stays above it for `max_ping_secs` seconds is sent away, and may come back ([below](#ping)). `0`: nobody is. |
+| `max_ping_secs` | `20` | How many seconds on end a player may be above `max_ping`, 5 to 600. Halfway they get a warning. |
 | `tunnel` | `1` | Start a free Cloudflare quick tunnel in front of the web port and print its `https://….trycloudflare.com` address. The game downloads `cloudflared` if needed. If the address does not answer, the server prints a backup one (`https://p-….openomsi.net`), where the web panel does not work. |
 | `relay` | `0` | `1`: put the public address on [openOMSI's own relay](RELAY.md) instead of a quick tunnel; `host:port`: on a relay of your own that you trust ([below](#relay)). Needs `tunnel = 1`. |
 | `public_address` | empty | Where players reach the web port without the tunnel ([below](#public-address)). |
 | `gateway_proxy_header` | `x-forwarded-for` | How a reverse proxy on this machine names a WebSocket player's address: `x-forwarded-for` or `cf-connecting-ip` ([below](#behind-a-reverse-proxy)). |
+
+#### Ping
+
+The ping is how long a player's game takes to answer the server. It stands beside the name in the game's player list, in the server's panel and in the console's `list`. One frame of the player's game is included, so a very low frame rate raises it.
+
+With `max_ping = 500`, a player who stays above 500 ms for `max_ping_secs` seconds is sent away. Halfway they are warned. They are not banned and can join again. Nobody is sent away while:
+
+- no other player is below the limit: then the server's own line is slow, or there is nobody to disturb;
+- maps or buses are on their way to or from that player, since the download is what fills their line then. Through the [relay](#relay) the server cannot tell whose download it is: while one of its players downloads, none of them is sent away.
+
+A change in `server.cfg` applies with `reload`.
 
 #### Relay
 
@@ -252,6 +265,7 @@ A game is told only the ones near its player. Players on an older release see th
 | `admin_password` | empty | Password of the admin role. At least 12 characters. Empty: no admin. |
 | `moderator_password` | empty | Password of the moderator role. At least 12 characters. Empty: no moderators. One equal to `admin_password` gives the admin role. |
 | `dispatcher_password` | empty | Password of the dispatcher role, for the [web panel](#web-panel) only. At least 12 characters. Empty: no dispatchers. One equal to another role's password gives that role. |
+| `company` | `0` | `1`: the server runs a bus company, managed in the web panel ([Company](#company)). |
 | `admin_web` | `local` (missing: `off`) | Who reaches the web panel: `local`, `remote` or `off` ([Web panel](#web-panel)). |
 | `admin_web_origins` | empty | Other `https://` sites whose pages may use the admin API, separated by `;`. |
 | `admin_trusted_proxies` | empty (this machine) | Proxies whose word about a request's source is believed, separated by `;`. |
@@ -300,7 +314,7 @@ Stock OMSI 2 content and files that came from the server are never sent. Program
 A bus or paint changed in the game is sent the same way.
 
 **How others get it.** Each game names the bus by its fingerprint, a hash over its list of files.
-A game that already has the same bus file for file uses its own copy. Otherwise it downloads that exact version from the server, never another version at the same path. At most three buses download at once.
+A game that already has the same bus uses its own copy: the same `.bus`, scripts, meshes and sounds, and the same pictures of that paint. What else lies beside them does not matter - more repaints, other fonts, a list of numbers of the player's own. Otherwise it downloads that exact version from the server, never another version at the same path. At most three buses download at once. Everything the server sends goes only as fast as the lines allow (10 MB/s at most, `OMSI_MOD_UPLOAD_KIB_PER_SEC`): slower while the way to the players gets longer.
 
 **Transfer.** Files go in pieces of 1 MiB, compressed when that helps, over four connections at once.
 An interrupted transfer resumes where it stopped. A file counts only when its SHA-256 matches its list and it passes the content checks. A bus is drawn only when all its files are there.
@@ -313,7 +327,7 @@ Every bus is a list of files in `lan-store/vehicles/<fingerprint>.json`. Two ver
 - When the disk runs short, the buses nobody drives now go first, least recently used first. No bus is refused for its size.
 - To forget a bus by hand, stop the server and delete its `.json`.
 
-`accept_uploads = 0` turns uploads off. A game hosting a session (not a dedicated server) takes its players' buses the same way.
+`accept_uploads = 0` turns uploads off: a player whose bus the server does not have is then seen as the bus the others have at that path, or the one they drive themselves. A game hosting a session (not a dedicated server) takes its players' buses the same way.
 
 **What is never passed on.** A bus is not sent, not kept and not served when one of its models is a protected OMSI 2 mesh (the form payware ships in), when its author put a `noshare` marker file in its folder ([Sharing and paid content](MULTIPLAYER.md#sharing-and-paid-content)), or when it comes from a publisher pack that is protected or says it may not be passed on. The same holds for the map and what it uses, and for the buses of the `vehicles` list. A bus like that kept by an earlier version is removed when the server starts, and `server.log` says which and how much.
 
@@ -469,6 +483,7 @@ All JSON on the web port. The login token goes in `Authorization: Bearer <token>
 | `POST /api/admin/ops` (an operation) | `202 {"op"}` queued. `400` invalid, `403` not for this role, `503` too many waiting. |
 | `GET /api/admin/ops/<id>` | `200 {"op"}`. `404` no longer kept (the audit log has it). |
 | `GET /api/admin/bans` | `403` for a dispatcher. `200 {"bans": [{"id", "name", "reason", "by", "at", "until", "scope"}], "age_ms"}`. No identifiers. |
+| `GET /api/admin/company` | `200 {"company"}`: the account, the fleet, the drivers, the last days and movements. `null` with `company = 0`. |
 | `GET /api/admin/chat?after=<seq>` | `200 {"chat": [{"seq", "at", "id", "name", "text"}]}`: the last 300 lines after `seq`; `id` is null for the server's own. |
 | `GET /api/admin/events?audit_after=<seq>` | `200 {"ops": the last 50 records, "audit": entries after seq}`. A dispatcher gets their own records and no audit entries. |
 
@@ -476,7 +491,7 @@ Objects:
 
 - `session`: `{"role": "admin"|"moderator"|"dispatcher", "permissions": ["view", "dispatch", "moderate", "world"], "actor": "web#2 (address)", "expires_in": seconds}`.
 - `server`: `{"name", "map", "version", "players", "max_players", "time": "HH:MM", "clock", "clock_speed", "real_time", "weather", "metar", "traffic", "traffic_max", "timetable", "passengers", "passenger_density", "passenger_density_max", "waiting", "walking", "aboard", "cars", "buses"}`, as published about a second ago (`age_ms`).
-- A player: `{"id", "conn", "name", "state": "joining"|"driving"|"on_foot"|"aboard", "vehicle", "line", "tour", "aboard", "online_secs", "voice_muted", "admin"}`. No position, no address, and no delay or next stop: only the player's own game knows those.
+- A player: `{"id", "conn", "name", "state": "joining"|"driving"|"on_foot"|"aboard", "vehicle", "line", "tour", "aboard", "online_secs", "voice_muted", "ping_ms", "admin"}`. `ping_ms` is `null` while it is not known. No position, no address, and no delay or next stop: only the player's own game knows those.
 - An operation record: `{"id", "actor", "op", "summary", "target": {"id", "conn"} or null, "target_name", "status", "message", "at"}`.
 
 Operations for `POST /api/admin/ops`:
@@ -494,8 +509,25 @@ Operations for `POST /api/admin/ops`:
 | `{"op": "weather", "next": true}` / `{"op": "weather", "file": "Weather/#CAVOK.owt"}` | admin |
 | `{"op": "traffic", "density": 40}` / `{"op": "traffic", "clear": true}` | admin |
 | `{"op": "passenger_density", "value": 1.5}` (0 to 3) | admin |
+| `{"op": "company", "action": "wash", "id": "…"}` / `"assign"` with `"id"`, `"driver"` | dispatcher |
+| `{"op": "company", "action": "buy", "bus": "Vehicles/….bus", "number": "101", "size": "midi"\|"solo"\|"articulated", "months": 0}` / `"sell"` or `"repair"` with `"id"` / `"borrow"` or `"repay"` with `"amount"` / `"rates"` with `"fare"`, `"wage_km"` / `"rename"` with `"name"` | admin |
 
 `hwban`'s `scope` defaults to `session`. `hours` is 1 to 8784; without it the ban holds until lifted.
+
+### Company
+
+With `company = 1` the server runs one bus company, and everybody who drives a bus of its fleet earns for it. It is off by default. The **Company** card of the web panel shows and manages it:
+
+- **Account**: the balance, what came in and went out each day, and the last movements. It starts with 80,000, in whatever money your server calls it.
+- **Bank**: borrow up to 20,000 plus half the fleet's value. The debt costs 0.2 % a day. After 7 days in a row below zero the bank lends no more.
+- **Fleet**: buy buses, new or used, by their file. A player who takes the wheel of that file drives the company's bus, if one is free and in order. Keep a bus for one player with **Kept for**. One bus is driven by one player at a time.
+- **Wear, dirt and age**: driving wears a bus (an old one faster) and makes it dirty. Passengers pay less in a dirty bus. Below 25 % condition a bus stays in until it is repaired. Each day the server runs, every bus ages a month: it is worth less, costs more upkeep, and a repair no longer makes it new.
+- **Income**: the fare of each passenger who gets on, and a payment for each kilometre on a tour. Energy and the drivers' wages go out.
+
+A driver reads in the chat which company bus they have. A bus is washed, repaired or sold while nobody drives it.
+Days the server is off cost nothing. The company is kept in `company.json` beside `server.cfg`, written at least once a minute; delete the file with the server off to begin again. A file the server cannot read is left as it is, and the company stays off.
+
+> **Note:** Passengers and positions are what the players' games report, and a driver is known by name only. Do not use the company for prizes.
 
 ### Local tool: POST /admin
 

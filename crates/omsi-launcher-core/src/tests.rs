@@ -46,6 +46,7 @@ fn the_games_options_survive_a_save() {
         ("remote_cockpit_port", json!(9000)),
         ("stream_overlay", json!(true)),
         ("stream_overlay_port", json!(9100)),
+        ("stream_overlay_offered", json!(true)),
         ("streamer_mode", json!(true)),
         ("voice_enabled", json!(true)),
         ("share_my_bus", json!(false)),
@@ -137,13 +138,18 @@ fn the_games_options_survive_a_save() {
         assert_eq!(back[k], v[k], "{k}");
     }
     assert!(
-        !settings_from_text(None)["discord_status"]
+        settings_from_text(None)["discord_status"]
             .as_bool()
             .unwrap()
     );
-    // (a player who switched it on keeps it)
+    // (an older file has it on once; switched off after that, it stays off)
     assert!(
-        settings_from_text(Some("discord_status=1\n"))["discord_status"]
+        settings_from_text(Some("version=9\ndiscord_status=0\n"))["discord_status"]
+            .as_bool()
+            .unwrap()
+    );
+    assert!(
+        !settings_from_text(Some("version=10\ndiscord_status=0\n"))["discord_status"]
             .as_bool()
             .unwrap()
     );
@@ -156,7 +162,7 @@ fn the_games_options_survive_a_save() {
         settings_from_text(Some("voice_chat=1\n"))["voice_enabled"],
         json!(false)
     );
-    let prior = settings_from_text(Some("discord_status=1\ndiscord_status=0\n"));
+    let prior = settings_from_text(Some("version=10\ndiscord_status=1\ndiscord_status=0\n"));
     assert!(!prior["discord_status"].as_bool().unwrap());
     let mut enabled = prior;
     enabled["discord_status"] = json!(true);
@@ -318,6 +324,7 @@ fn a_picked_trip_starts_the_rest_of_the_tour() {
         ..Default::default()
     };
     let a = duty_args_for_root(&d, Path::new("test-omsi")).unwrap();
+    assert!(a.iter().any(|x| x == "--keep-time"));
     let k = a.iter().position(|x| x == "--trip").unwrap();
     assert_eq!(
         (a[k + 1].as_str(), a[k + 2].as_str()),
@@ -842,7 +849,7 @@ fn the_cab_wheel_rotation_round_trips() {
         ("40", 0),
         ("120", 180),
         ("900.4", 900),
-        ("5000", 1800),
+        ("5000", 2700),
         ("-90", 0),
         ("x", 0),
     ] {
@@ -862,7 +869,7 @@ fn the_cab_wheel_rotation_round_trips() {
     assert!(
         settings_to_text(&settings, None)
             .lines()
-            .any(|l| l == "cab_wheel_rotation=1800")
+            .any(|l| l == "cab_wheel_rotation=2700")
     );
 }
 
@@ -1072,6 +1079,16 @@ fn todays_year_is_kept_when_the_player_asks_for_it() {
     assert_eq!(
         year(serde_json::json!({"use_real_date": true, "use_real_year": true})),
         format!("{y:04}")
+    );
+    // a career's shift is of its own day
+    later.own_clock = true;
+    let on =
+        serde_json::json!({"use_real_date": true, "use_real_year": true, "use_real_time": true});
+    let a = duty_args_with_settings(&later, &dir, &on).unwrap();
+    let after = |k: &str| a[a.iter().position(|x| x == k).unwrap() + 1].clone();
+    assert_eq!(
+        (after("--date").as_str(), after("--time").as_str()),
+        ("2021-01-01", "09:00")
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
