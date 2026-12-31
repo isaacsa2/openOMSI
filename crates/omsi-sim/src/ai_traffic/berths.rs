@@ -290,6 +290,22 @@ pub struct BerthScene {
 pub const PULL_OUT_BEHIND: f32 = 25.0;
 pub const PULL_OUT_COMING: f32 = 1.0;
 pub const PULL_OUT_AHEAD: f32 = 8.0;
+/// The braking (m/s²) one coming up may need for the bus: with the way it makes until
+/// the bus moves (`PULL_OUT_START`), at 50 km/h 49 m, at 70 km/h 86 m.
+const PULL_OUT_BRAKING: f32 = 3.0;
+/// How far (m) the road behind is looked at.
+const PULL_OUT_LOOK: f32 = 90.0;
+/// The bus moves off this long (s) after its driver has decided to.
+const PULL_OUT_START: f32 = 1.2;
+/// After this long (s) with the doors shut a driver takes a gap of `PULL_OUT_BEHIND`, however
+/// fast the road: on a busy one it would never leave.
+const PULL_OUT_PATIENCE: f32 = 20.0;
+
+/// The room (m) one coming up behind at `speed` m/s needs for a bus to pull out before it.
+pub fn pull_out_room(speed: f32) -> f32 {
+    let braking = speed * speed / (2.0 * PULL_OUT_BRAKING);
+    (speed * PULL_OUT_START + braking).clamp(PULL_OUT_BEHIND, PULL_OUT_LOOK)
+}
 
 impl TrafficSim {
     /// The step's start for the berths: a new network gives every berth up, and the buses
@@ -363,24 +379,81 @@ impl TrafficSim {
         }
     }
 
-    /// Would car `i`, standing in a bay, cut into the traffic if it pulled out now?
+    /// Would car `i`, standing in a bay, cut into the traffic if it pulled out now? The road
+    /// behind goes on over the pieces before its own: only that one was looked at, and a bus
+    /// just past a joint pulled out in front of a car a metre behind it (#5238).
     fn pull_out_blocked(&self, i: usize, ts: &TickScene) -> bool {
         let car = &self.cars[i];
         let st = &car.state;
-        let mut blocked = false;
-        for &(j, s, lat, _) in ts.by_lane.get(&st.lane).map(Vec::as_slice).unwrap_or(&[]) {
+        if st.speed > PULL_OUT_COMING {
+            return false; // (under way: nobody asks)
+        }
+        let patient = car
+            .bus
+            .as_ref()
+            .is_none_or(|b| b.phase_t < PULL_OUT_PATIENCE);
+        // (whoever brakes to let it out is no reason to stay)
+        let comes = |gap: f32, speed: f32| {
+            let room = if patient {
+                pull_out_room(speed)
+            } else {
+                PULL_OUT_BEHIND
+            };
+            speed > PULL_OUT_COMING && gap >= 0.0 && gap < room
+        };
+        let lane = ts.by_lane.get(&st.lane).map(Vec::as_slice).unwrap_or(&[]);
+        for &(j, s, lat, _) in lane {
             if j == i || (lat - st.lateral).abs() < 0.5 && lat.abs() > 1.0 {
                 // (itself, and whoever stands in the bay with it)
                 continue;
             }
             let o = &self.cars[j];
-            let behind = st.s - st.rear - (s + o.state.front);
             let ahead = s - o.state.rear - (st.s + st.front);
-            blocked |= (0.0..PULL_OUT_BEHIND).contains(&behind) && o.state.speed > PULL_OUT_COMING;
-            blocked |=
-                (0.0..PULL_OUT_AHEAD).contains(&ahead) && o.state.speed < 0.3 && lat.abs() < 1.0;
+            let stands = o.state.speed < 0.3 && lat.abs() < 1.0;
+            if (stands && (0.0..PULL_OUT_AHEAD).contains(&ahead))
+                || (o.letting_bus != Some(car.id)
+                    && comes(st.s - st.rear - (s + o.state.front), o.state.speed))
+            {
+                return true;
+            }
         }
-        blocked
+        // the players' vehicles, wherever on their way it stands
+        let rear = st.s - st.rear;
+        if self.way_users.iter().any(|u| {
+            let on = u.lanes.iter().find(|x| x.0 == st.lane);
+            on.is_some_and(|&(_, d)| comes(d + rear - u.half_len, u.speed))
+        }) {
+            return true;
+        }
+        // the pieces of road before its own
+        let mut open = vec![(st.lane, rear)];
+        let mut k = 0;
+        while let Some(&(l, off)) = open.get(k) {
+            k += 1;
+            if off > PULL_OUT_LOOK || k > 16 {
+                continue;
+            }
+            for &p in self.net.prev.get(l).into_iter().flatten() {
+                if self.net.lanes[p].kind != LaneKind::Street || open.iter().any(|o| o.0 == p) {
+                    continue;
+                }
+                let start = off + self.net.lanes[p].length();
+                open.push((p, start));
+                for &(j, s, lat, foreign) in ts.by_lane.get(&p).map(Vec::as_slice).unwrap_or(&[]) {
+                    let o = &self.cars[j];
+                    if j != i
+                        && !foreign
+                        && lat.abs() < 1.5
+                        && o.letting_bus != Some(car.id)
+                        && comes(start - s - o.state.front, o.state.speed)
+                        && o.state.upcoming().any(|n| n == st.lane)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
 
     /// Whether a bus has the stand where a layover bus is to be put out at `pos`, on one of

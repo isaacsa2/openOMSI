@@ -985,6 +985,68 @@ fn a_car_that_began_to_let_a_bus_out_keeps_letting_it_out() {
     );
 }
 
+/// #5238: the car coming up is on the piece of road before the bus's own, too near to brake
+/// gently for a bus that pulls out: the bus lets it by first.
+#[test]
+fn a_bus_does_not_pull_out_in_front_of_a_car_on_the_piece_of_road_before() {
+    use super::berths::{PULL_OUT_BEHIND, pull_out_room};
+    assert_eq!(pull_out_room(8.0), PULL_OUT_BEHIND);
+    assert!(pull_out_room(19.4) > 60.0, "at 70 km/h it needs more");
+    for (stop, gap, v) in [(24.0, 40.0f32, 14.0f32), (26.0, 42.0, 14.0)] {
+        let f = Fixture::new();
+        let mut t = road_after(&f, 200.0);
+        let bus = add_bus(&mut t, &f, 1, 0.0, 6.0, 0.0);
+        let b = t.cars[0].bus.as_mut().unwrap();
+        (b.stops[0].s, b.stops[0].bay) = (stop, 4.0);
+        let (mut coming, mut passed, mut out) = (None, false, false);
+        run(&mut t, &[bus], 90.0, |t, at| {
+            let phase = car(t, bus).bus.as_ref().unwrap().phase;
+            if phase == bus_service::Phase::Closing && coming.is_none() {
+                let vehicle = VehicleInstance::new(
+                    f.ty.clone(),
+                    crate::VehicleHost::new(crate::SimClock::default()),
+                );
+                let (ty, kind) = (f.ty.clone(), LaneKind::Street);
+                let id = t.place_car(
+                    vehicle,
+                    kind,
+                    2,
+                    100.0,
+                    ty,
+                    711,
+                    None,
+                    Some(9),
+                    Some(v),
+                    None,
+                );
+                let rear = 200.0 + car(t, bus).state.s - car(t, bus).state.rear;
+                let c = t.cars.iter_mut().find(|c| c.id == id).unwrap();
+                c.state.s = rear - c.state.front - gap;
+                assert!(c.state.s < 200.0, "on the piece before");
+                c.state.max_speed_kmh = v * 3.6;
+                coming = Some(id);
+            }
+            let Some(id) = coming else { return };
+            let b = &car(t, bus).state;
+            passed |= t
+                .cars
+                .iter()
+                .find(|c| c.id == id)
+                .is_none_or(|c| c.state.lane == 0 && c.state.s + c.state.front > b.s - b.rear);
+            let moves = b.speed > 0.1;
+            assert!(
+                passed || !moves,
+                "{gap} m, {v} m/s: it left at {at:.1} s before the car was by"
+            );
+            out |= passed && moves;
+        });
+        assert!(
+            coming.is_some() && out,
+            "{gap} m, {v} m/s: it left after the car"
+        );
+    }
+}
+
 /// Something comes to stand in the berth after the bus was handed it (a car stopping there,
 /// a queue at the lights beyond): the bus waits behind it, and after a long wait serves the
 /// stop where it stands - nobody waits ahead of it - rather than miss it.
