@@ -84,6 +84,11 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
   or coming to a roundabout takes the gap it has when the traffic behind can simply follow it,
   instead of stopping for a bus far away. Once in, it speeds up briskly, and cars on the road no
   longer brake for one that joins well ahead of them.
+- **AI drivers let your bus turn when it has waited long** (#5721): stand at your line at a junction without
+  lights with the indicator on, and after some seconds somebody on the main road stops for you. Some
+  drivers offer sooner than others, nobody waits for ever, and they drive on if you do not go.
+- **AI cars also use roads that end** (#5722): now and then a car turns into a dead-end street where the
+  map gives it traffic, and leaves it out of your sight. Lorries and buses do not.
 - **Weekends, holidays and Fridays differ in the traffic**, with the *Quiet and busy days* option on:
   Saturdays, Sundays and holidays are quieter, above all in the morning, and on Fridays the afternoon
   rush comes earlier. A map with its own traffic by day of the week keeps it.
@@ -1004,6 +1009,12 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 
 - **The AI traffic keeps to the traffic density of each street** once it drives: the density counted only
   for where cars were put on the road, and a street with a fifth of the traffic filled up like its neighbours.
+- **AI buses look further back before they pull out of a stop** (#5238): only the piece of road they stood on
+  was looked at, and a bus just past a joint pulled out in front of a car. Your bus counts too now.
+- **A queue you have left no longer empties the roads ahead** (#5717): its cars went on counting for the
+  traffic around you. Those standing far behind you, out of sight, now leave.
+- **AI drivers see your indicator all the time**: in the lamp's dark half they took you for going straight on,
+  and they never saw the indicator of another player.
 - **AI cars turning into your road no longer stop half way and then pull out in front of you**: they go in one
   go or let your bus by.
 - **Cars no longer back up behind your bus at a stop**: one close behind it rolled back four metres after
