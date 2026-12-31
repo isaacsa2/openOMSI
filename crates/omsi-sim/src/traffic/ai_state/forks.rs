@@ -20,6 +20,29 @@ impl AiState {
         self.driven.drain(..old);
     }
 
+    /// Leave the roads that go on for `choices`, where there are any. Now and then a car or a
+    /// taxi may take one that ends too (#5722), where `visits`: the map gives it traffic.
+    pub(super) fn keep_through_roads(
+        &mut self,
+        net: &Network,
+        choices: &mut Vec<usize>,
+        visits: bool,
+    ) {
+        if net.reach.len() != net.lanes.len() || !choices.iter().any(|&n| net.reach[n] >= DEAD_END)
+        {
+            return;
+        }
+        // (not a lorry or a bus out of service: it could not turn round there; nor before it
+        // is known which ends are in view)
+        let visits = visits
+            && matches!(self.veh_type, 0 | 1)
+            && net.visible_end.len() == net.lanes.len()
+            && choices.iter().any(|&n| net.reach[n] < DEAD_END)
+            && ((self.rand() >> 40) as f32 / (1u32 << 24) as f32) < DEAD_END_CHANCE;
+        let least = if visits { DEAD_END_LEAST } else { DEAD_END };
+        choices.retain(|&n| net.reach[n] >= least);
+    }
+
     /// Of `choices`, the ways on not driven lately nor in `plan` already, all of them if there
     /// is no other: a car leaves a roundabout rather than go round again (#5067).
     pub(super) fn not_driven(&self, choices: Vec<usize>, plan: &[usize]) -> Vec<usize> {

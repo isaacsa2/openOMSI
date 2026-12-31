@@ -99,6 +99,11 @@ pub struct Network {
 pub const REACH_MAX: f32 = 600.0;
 /// A way on that ends within this distance is a dead end to a driver who has a choice (m).
 pub const DEAD_END: f32 = 500.0;
+/// So often (of 1) such a driver looks at the dead ends as well, by the map's densities: the
+/// people who live there (#5722). Not at one shorter than `DEAD_END_LEAST` m, where the cars
+/// waiting to be taken off would stand back into the junction.
+pub const DEAD_END_CHANCE: f32 = 0.35;
+pub const DEAD_END_LEAST: f32 = 80.0;
 
 /// Where two lanes of a junction meet.
 #[derive(Debug, Clone, Copy, PartialEq)]

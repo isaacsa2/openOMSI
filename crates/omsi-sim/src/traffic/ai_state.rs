@@ -583,13 +583,8 @@ impl AiState {
         if choices.len() > 1 && choices.iter().any(|&n| !net.leads_to_visible_end(n)) {
             choices.retain(|&n| !net.leads_to_visible_end(n));
         }
-        // Prefer a through road even before the camera marks visible ends.
-        if choices.len() > 1
-            && l.kind == LaneKind::Street
-            && net.reach.len() == net.lanes.len()
-            && choices.iter().any(|&n| net.reach[n] >= DEAD_END)
-        {
-            choices.retain(|&n| net.reach[n] >= DEAD_END);
+        if choices.len() > 1 && l.kind == LaneKind::Street {
+            self.keep_through_roads(net, &mut choices, !fallback);
         }
         if self.turn_wish != 0 {
             let wished: Vec<usize> = choices
