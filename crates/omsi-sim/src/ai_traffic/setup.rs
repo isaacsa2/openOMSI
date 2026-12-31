@@ -251,6 +251,7 @@ impl TrafficSim {
             horn_heard: 0,
             honks_now: Vec::new(),
             way_users: Vec::new(),
+            player_waits: HashMap::new(),
             others: Vec::new(),
             other_blinkers: HashMap::new(),
             tick_split: [0.0; 3],

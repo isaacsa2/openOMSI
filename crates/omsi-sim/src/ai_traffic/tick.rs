@@ -658,23 +658,30 @@ impl TrafficSim {
         // rear sections and the vehicles placed by hand stand, they do not come)
         let mut users: Vec<WayUser> = Vec::new();
         if let Some(p) = player.as_ref().filter(|_| !self.player_waving()) {
+            // (the switch, not the lamp: in its dark half every way on would count)
+            let wait = self.player_waits.entry(u32::MAX).or_default();
+            let signal = wait.signal(self.player_blinker, dt);
             users.extend(way_user_on(
                 &self.net,
                 p,
-                self.player_blinker,
+                signal,
                 player_standing,
                 self.player_priority,
             ));
         }
         for (id, b) in others.iter().filter(|(id, _)| *id < 0xFFF0_0000) {
-            users.extend(way_user_on(
+            let lamp = self.other_blinkers.get(id).copied().unwrap_or(0);
+            let signal = self.player_waits.entry(*id).or_default().signal(lamp, dt);
+            let user = way_user_on(
                 &self.net,
                 b,
-                0,
+                signal,
                 self.others_still.get(id).copied().unwrap_or(0.0),
                 self.other_priority.contains(id),
-            ));
+            );
+            users.extend(user.map(|u| WayUser { who: *id, ..u }));
         }
+        self.note_waiting_players(&mut users, dt);
         self.way_users = users;
         (others, player_standing)
     }

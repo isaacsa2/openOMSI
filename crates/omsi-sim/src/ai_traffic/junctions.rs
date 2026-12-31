@@ -34,6 +34,7 @@ pub const COURTESY_SPEED: f32 = 6.0;
 mod courtesy;
 mod crossings;
 pub mod joining;
+pub mod player_waits;
 use courtesy::{is_long_waiter, long_waiter_may_be_let_in, ring_queue_blocks};
 
 #[cfg(test)]
@@ -263,6 +264,8 @@ pub struct Weighing {
     sign_yield: bool,
     /// It goes because a slow queue lets it in (`lets_in`).
     let_in: bool,
+    /// The player's vehicle it lets go (`player_waits`).
+    lets_player: Option<u32>,
 }
 
 /// Where a vehicle meets a crossing lane on its way: its lane in the sequence, the distance
@@ -292,6 +295,10 @@ pub struct WayUser {
     pub still: f32,
     /// Its script claims priority (`TrafficPriority`).
     pub prio: bool,
+    /// Whose it is: a LAN player's number, `u32::MAX` the player's own.
+    pub who: u32,
+    /// How long it has stood at its line asking to be let go (s, `player_waits`).
+    pub asks: f32,
 }
 
 /// How far behind a car a vehicle still counts as following it (m).
@@ -450,6 +457,8 @@ pub fn way_user_on(
         half_len,
         still,
         prio,
+        who: u32::MAX,
+        asks: 0.0,
     })
 }
 
@@ -802,6 +811,7 @@ impl TrafficSim {
             let_in,
             nearest,
             sign_yield,
+            mut lets_player,
         } = w;
         // Wait at the line for oncoming traffic. A driver already too
         // close to brake for the line can still stop before the conflict.
@@ -831,6 +841,7 @@ impl TrafficSim {
             ruled = false;
             soft.clear();
             courtesy = false;
+            lets_player = None;
             holds.retain(|h| !matches!(h.1, Hold::Rule | Hold::Courtesy));
         }
         let need = st.front
@@ -862,7 +873,8 @@ impl TrafficSim {
         }
         let mut blocked = (hard && !cannot_stop)
             || ((ruled || exit_full || !soft.is_empty()) && !cannot_stop_gently)
-            || (courtesy && !cannot_stop_comfortably && !started);
+            || (courtesy && !cannot_stop_comfortably && !started)
+            || (lets_player.is_some() && !cannot_stop_gently && !started);
         if !hard && !ruled && !exit_full && !soft.is_empty() && wait > 2.5 + st.reaction {
             // everybody is waiting for somebody: the longest waiter goes
             let wins = soft.iter().all(|&j| {
@@ -935,6 +947,9 @@ impl TrafficSim {
             None
         };
         self.cars[i].yield_to = yield_to;
+        if let Some(who) = lets_player.filter(|_| blocked) {
+            self.cars[i].letting_player = Some((who, self.time));
+        }
         self.cars[i].exit_wait = blocked && exit_full;
         if blocked {
             for &j in &soft {
@@ -945,8 +960,14 @@ impl TrafficSim {
         // Waiting at the line, a driver keeps his claim only for a body that is going
         // through (it will be gone, and he goes then): for the rules, a full exit or
         // somebody on foot he lets it go, and those who have not decided yet go first.
-        let keeps =
-            committed && hard && !ruled && !exit_full && !people && soft.is_empty() && !courtesy;
+        let keeps = committed
+            && hard
+            && !ruled
+            && !exit_full
+            && !people
+            && soft.is_empty()
+            && !courtesy
+            && lets_player.is_none();
         if blocked && !jn.inside {
             if !keeps {
                 let old = std::mem::take(&mut self.cars[i].reserved);

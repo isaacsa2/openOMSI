@@ -685,6 +685,16 @@ impl TrafficSim {
             );
             // (where the two run into one lane: ahead of it with the room an AI car gets)
             let theirs = dm + mt.c.other_at - mt.c.other_before - u.half_len;
+            let entry = ap.jn.lanes[0].1 - st.front;
+            if !ap.jn.inside && self.lets_player_go(ap.i, u, (l, m), entry, theirs) {
+                out.lets_player = Some(u.who);
+                if ap.explain {
+                    out.why.push(format!(
+                        "lets the player's vehicle go at {l}/{m} (it has waited {:.0} s)",
+                        u.asks
+                    ));
+                }
+            }
             let ahead =
                 || self.joins_ahead_of((ap.i, l, mt.my_room), (m, theirs, u.speed), ap.spare());
             // (once inside too, by the same measure: it went in for that room, then braked in

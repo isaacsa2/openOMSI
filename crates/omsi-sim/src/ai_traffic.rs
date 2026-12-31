@@ -422,6 +422,8 @@ pub struct TrafficSim {
     /// The player's vehicle and the LAN players' as the junctions see them (`way_user_on`),
     /// as of this tick.
     pub way_users: Vec<WayUser>,
+    /// The players' vehicles that wait to be let go (by `WayUser::who`).
+    pub player_waits: HashMap<u32, junctions::player_waits::PlayerWait>,
     /// The LAN players' vehicles (their session ids and boxes as for the player), set
     /// before each `tick`: the cars stop behind them and go round them as round the
     /// player's bus.

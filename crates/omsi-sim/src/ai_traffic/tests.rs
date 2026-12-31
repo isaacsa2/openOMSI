@@ -874,6 +874,8 @@ mod way_user_tests {
             half_len: 6.0,
             still,
             prio: false,
+            who: u32::MAX,
+            asks: 0.0,
         }
     }
 

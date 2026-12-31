@@ -132,6 +132,8 @@ pub struct AiCar {
     /// The AI bus it lets out of its bay (by id, `TrafficSim::let_ai_bus_out`): once it has
     /// begun to, it keeps braking for it though the gap falls below a comfortable stop.
     pub letting_bus: Option<u64>,
+    /// The player's vehicle it lets go at a junction (`WayUser::who`), and when it last did.
+    pub letting_player: Option<(u32, f32)>,
     /// The car it lets move over into its lane (by id, `TrafficSim::let_merger_in`), kept
     /// as `letting_bus` is.
     pub letting_in: Option<u64>,
@@ -1324,6 +1326,7 @@ impl TrafficSim {
             merge_after: None,
             turn_from: f32::NEG_INFINITY,
             letting_bus: None,
+            letting_player: None,
             letting_in: None,
             letting_join: None,
             holding: None,
