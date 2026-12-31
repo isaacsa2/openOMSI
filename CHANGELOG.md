@@ -996,6 +996,10 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 
 ### Fixes
 
+- **A dedicated server needs less memory as its players drive on**: with every new piece of the map it read all
+  the others again and laid out their roads and obstacles anew beside the old ones, which ran servers with little
+  memory out of it. New pieces are now added to what is there, a few at a time, so a big town's roads and stops
+  are ready much sooner around the players too.
 - **Shrubs and hedges no longer change as the bus passes them** with *Detailed trees* on: leaves came
   out of them from 22 m on, so each bush looked as if it were there twice.
 - **The broken glass on the road stays in sight as you zoom out** in the outside view: the road covered it.
