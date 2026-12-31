@@ -171,3 +171,28 @@ fn it_vanishes_behind_the_players_back_first() {
     t.viewer = None;
     assert!(!t.jam_head_goes(1, 3.0), "the queue stays");
 }
+
+#[test]
+fn a_jam_is_left_behind_once_the_player_has_driven_away_from_it() {
+    let f = Fixture::new();
+    let mut t = queue(&f, "gap", 45.0);
+    let all = |t: &TrafficSim, left| (0..3).all(|i| t.left_behind(i) == left);
+    assert!(all(&t, false), "nobody drives");
+    t.player = Some((DVec3::new(0.0, 400.0, 0.0), 0.0, 6.0, 1.25, 12.0));
+    assert!(all(&t, true));
+    // still near, standing, or coming towards it
+    t.player.as_mut().unwrap().0.y = 200.0;
+    assert!(all(&t, false));
+    t.player = Some((DVec3::new(0.0, 400.0, 0.0), 0.0, 6.0, 1.25, 0.0));
+    assert!(all(&t, false));
+    t.player = Some((DVec3::new(0.0, 400.0, 0.0), 180.0, 6.0, 1.25, 12.0));
+    assert!(all(&t, false));
+    // another player stands in it
+    t.player.as_mut().unwrap().1 = 0.0;
+    t.lan_centers.push(DVec3::new(0.0, 60.0, 0.0));
+    assert!(all(&t, false));
+    // cars that move, or have only just stopped, are no jam
+    t.lan_centers.clear();
+    t.cars.iter_mut().for_each(|c| c.stopped = 10.0);
+    assert!(all(&t, false));
+}

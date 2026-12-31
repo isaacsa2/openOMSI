@@ -13,6 +13,8 @@ const BASE_TRAFFIC_TARGET: usize = 30;
 const SPAWN_RADIUS_STEP: f64 = 80.0;
 const STREET_SPAWNS_PER_PASS: usize = 8;
 const STREET_DESPAWNS_PER_PASS: usize = 8;
+/// Cars of a jam left behind taken off in one pass.
+const LEFT_BEHIND_PER_PASS: usize = 3;
 
 fn population_radius(target: usize, current: f64, initial: bool) -> f64 {
     let scale = (target.max(BASE_TRAFFIC_TARGET) as f64 / BASE_TRAFFIC_TARGET as f64)
@@ -278,6 +280,7 @@ impl Traffic {
         let mut i = 0;
         let mut off_ground = 0usize;
         let mut asleep = 0usize;
+        let mut left_behind = 0usize;
         while i < self.sim.cars.len() {
             let c = &self.sim.cars[i];
             let p = c.vehicle.position;
@@ -314,7 +317,10 @@ impl Traffic {
                 && c.state.s > self.sim.net.lanes[c.state.lane].length() - 25.0;
             // a random car still on its way that goes out of range sleeps instead (see
             // `DormantCar`); only one whose trip is over leaves the map
+            // (nor does one of a jam the player has left: it would wake where it stood)
+            let left = left_behind < LEFT_BEHIND_PER_PASS && self.sim.left_behind(i);
             let sleeps_instead = random
+                && !left
                 && !c.gone
                 && !c.is_bus()
                 && self
@@ -348,6 +354,10 @@ impl Traffic {
                         c.trip_done(),
                         || self.out_of_sight(world, c, r),
                     )
+            } else if left && dist <= far {
+                let goes = self.out_of_sight(world, c, r);
+                left_behind += goes as usize;
+                goes
             } else if c.gone || dist > far {
                 // A car may give up its route well before the last piece of road.
                 // Only a single car actually at the end gets the distance exception.
@@ -407,7 +417,13 @@ impl Traffic {
                         dist,
                         v.map(|v| v.frames(p, r)).unwrap_or(false),
                         v.map(|v| self.occluded(world, &v, p, r)).unwrap_or(false),
-                        if c.gone { "finished" } else { "far away" }
+                        if c.gone {
+                            "finished"
+                        } else if left {
+                            "a jam left behind"
+                        } else {
+                            "far away"
+                        }
                     );
                 }
                 self.drop_sounds(c.id);

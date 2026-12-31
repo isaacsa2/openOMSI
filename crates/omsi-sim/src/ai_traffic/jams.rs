@@ -9,8 +9,31 @@ pub const HEAD_GIVES_UP: f32 = 60.0;
 const GOES_IN_VIEW: f32 = 120.0;
 /// m from everybody looking that it may go at.
 const NOT_BESIDE: f64 = 80.0;
+/// m behind the player from which on a jam is left behind, at this speed (m/s) or more.
+const LEFT_BEHIND: f64 = 250.0;
+const DRIVES_ON: f32 = 5.0;
 
 impl TrafficSim {
+    /// Does car `i` stand in a jam the player has driven away from? Such cars counted for the
+    /// traffic around the player, and made it thinner too: the roads ahead stayed empty for
+    /// as long as the queue behind was in range (#5717).
+    pub fn left_behind(&self, i: usize) -> bool {
+        let c = &self.cars[i];
+        let Some(p) = self.player.as_ref().filter(|p| p.4 > DRIVES_ON) else {
+            return false;
+        };
+        let stood = c.stopped.max(c.progress.1).max(c.crawl);
+        if stood < dormant::JAMMED_SECONDS || !self.may_give_up(i) {
+            return false;
+        }
+        let at = c.vehicle.position;
+        let h = p.1.to_radians();
+        let far = |q: DVec3| (at - q).truncate().length() > LEFT_BEHIND;
+        (at - p.0).truncate().dot(DVec2::new(h.sin(), h.cos())) < -LEFT_BEHIND
+            && self.lan_centers.iter().all(|q| far(*q))
+            && self.nearest_eye(at).is_none_or(|d| d > LEFT_BEHIND)
+    }
+
     /// The heads of the queues: a random car that stands for something that will not go away,
     /// with others behind it or waiting for its body. One that waits for a gap, a light or the
     /// car ahead is none. After `resolve_waits`.
