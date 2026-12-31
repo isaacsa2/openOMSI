@@ -1041,6 +1041,9 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 
 ### Fixes
 
+- **Hosting on Windows no longer makes the picture stand still every ten seconds**: the game asked Windows for this
+  computer's addresses with a program of its own and waited for it, some 80 ms each time. It is asked beside the
+  game now.
 - **Passengers no longer sit with folded legs and their feet in the air** when their seat is right beside a step
   or a stair of the bus, with the natural animations (#5751).
 - **The wipers clear the windscreen of the Urbanway 18** and of other buses whose files give a body

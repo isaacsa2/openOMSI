@@ -15,6 +15,7 @@
 
 use std::net::Ipv4Addr;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// What an address is for.
@@ -190,23 +191,73 @@ pub fn classify(ip: Ipv4Addr, interface: &str) -> AddrKind {
     }
 }
 
-static CACHE: Mutex<Option<(Instant, Vec<LocalAddr>)>> = Mutex::new(None);
 /// How long a list of addresses is believed (s).
 const CACHE_FOR: Duration = Duration::from_secs(10);
+/// A list up to this old is still handed out while a new one is read beside the caller.
+const STALE_FOR: Duration = Duration::from_secs(30);
+
+/// The last list read, and whether another is being read.
+struct Kept {
+    list: Mutex<Option<(Instant, Vec<LocalAddr>)>>,
+    reading: AtomicBool,
+}
+
+static KEPT: Kept = Kept::new();
+
+impl Kept {
+    const fn new() -> Self {
+        Kept {
+            list: Mutex::new(None),
+            reading: AtomicBool::new(false),
+        }
+    }
+
+    fn put(&self, list: Vec<LocalAddr>) {
+        *self.list.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), list));
+    }
+
+    /// The list `read` gives. Windows' takes some 80 ms (it runs a program), and a hosting
+    /// game asks at every status file it writes: once there is a list, the next one is read
+    /// on a thread of its own, so the picture does not stop for it every ten seconds.
+    fn get(&'static self, read: fn() -> Vec<LocalAddr>) -> Vec<LocalAddr> {
+        let mut kept = self.list.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, list)) = kept.as_ref() {
+            let age = at.elapsed();
+            if age < STALE_FOR {
+                let list = list.clone();
+                drop(kept);
+                if age >= CACHE_FOR {
+                    self.read_beside(read);
+                }
+                return list;
+            }
+        }
+        let list = read();
+        *kept = Some((Instant::now(), list.clone()));
+        list
+    }
+
+    fn read_beside(&'static self, read: fn() -> Vec<LocalAddr>) {
+        if self.reading.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let started = std::thread::Builder::new()
+            .name("own addresses".into())
+            .spawn(move || {
+                self.put(read());
+                self.reading.store(false, Ordering::Release);
+            });
+        if started.is_err() {
+            self.reading.store(false, Ordering::Release);
+        }
+    }
+}
 
 /// Every IPv4 address of an interface that is up, except the loopback: the best first (see
 /// `AddrKind::rank`; among equals the one the system routes the internet through).
 /// `OMSI_LAN_IP=a.b.c.d[,e.f.g.h]` puts those first (a machine the detection gets wrong).
 pub fn local_addresses() -> Vec<LocalAddr> {
-    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((at, list)) = cache.as_ref() {
-        if at.elapsed() < CACHE_FOR {
-            return list.clone();
-        }
-    }
-    let list = read_addresses();
-    *cache = Some((Instant::now(), list.clone()));
-    list
+    KEPT.get(read_addresses)
 }
 
 fn read_addresses() -> Vec<LocalAddr> {
@@ -505,5 +556,53 @@ mod direct_tests {
             None
         );
         assert_eq!(direct_choice(None, None), None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    fn slow_read() -> Vec<LocalAddr> {
+        static READS: AtomicUsize = AtomicUsize::new(0);
+        std::thread::sleep(Duration::from_millis(300));
+        let n = READS.fetch_add(1, Ordering::Relaxed) as u8 + 1;
+        let ip = Ipv4Addr::new(192, 168, 0, n);
+        vec![LocalAddr {
+            ip,
+            interface: "eth0".into(),
+            kind: classify(ip, "eth0"),
+            broadcast: None,
+        }]
+    }
+
+    #[test]
+    fn a_list_grown_old_is_read_again_without_holding_the_caller() {
+        static KEPT: Kept = Kept::new();
+        let last = |list: Vec<LocalAddr>| list[0].ip.octets()[3];
+        let aged = |by: Duration| {
+            let mut kept = KEPT.list.lock().unwrap();
+            let at = &mut kept.as_mut().unwrap().0;
+            *at = at.checked_sub(by).unwrap();
+        };
+        assert_eq!(last(KEPT.get(slow_read)), 1);
+
+        // older than it is believed: the old one at once, the new one a moment later
+        aged(CACHE_FOR);
+        let t0 = Instant::now();
+        assert_eq!(last(KEPT.get(slow_read)), 1);
+        assert_eq!(last(KEPT.get(slow_read)), 1);
+        assert!(t0.elapsed() < Duration::from_millis(150), "held up");
+        while KEPT.reading.load(Ordering::Acquire) {
+            assert!(t0.elapsed() < Duration::from_secs(10), "never read");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // (asked twice, read once)
+        assert_eq!(last(KEPT.get(slow_read)), 2);
+
+        // far too old to be of use: waited for
+        aged(STALE_FOR);
+        assert_eq!(last(KEPT.get(slow_read)), 3);
     }
 }
