@@ -1000,6 +1000,8 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
   the others again and laid out their roads and obstacles anew beside the old ones, which ran servers with little
   memory out of it. New pieces are now added to what is there, a few at a time, so a big town's roads and stops
   are ready much sooner around the players too.
+- **A dedicated server lets go of the bus files it has sent**: up to 512 MB of them stayed in its memory until
+  it was stopped, long after the players had them. As in a game that hosts, they now go after two minutes.
 - **Shrubs and hedges no longer change as the bus passes them** with *Detailed trees* on: leaves came
   out of them from 22 m on, so each bush looked as if it were there twice.
 - **The broken glass on the road stays in sight as you zoom out** in the outside view: the road covered it.
