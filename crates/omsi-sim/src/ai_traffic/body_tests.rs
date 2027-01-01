@@ -1114,3 +1114,28 @@ fn a_bus_put_out_at_its_stop_on_unknown_ground_serves_it_from_its_lane() {
         c.state.lateral
     );
 }
+
+/// A connector that would not be linked is not added: the gap stayed, and each bus sent over
+/// it added one more, without end.
+#[test]
+fn a_connector_too_sharp_to_be_linked_is_not_added() {
+    let f = Fixture::new();
+    let lane = |x: f64, y: f64| {
+        LaneBuilder::polyline(
+            vec![DVec3::new(x, y, 0.0), DVec3::new(x, y + 50.0, 0.0)],
+            LaneKind::Street,
+            3.5,
+        )
+    };
+    let net = Network {
+        // (the second starts 4 m off the first one's end, mostly to the side)
+        lanes: vec![lane(0.0, -50.0), lane(3.8, 1.24), lane(0.0, 10.0)],
+        ..Default::default()
+    };
+    let mut t = traffic(&f, net);
+    assert_eq!(t.add_connector(0, 1), None);
+    assert_eq!(t.net.lanes.len(), 3);
+    let added = t.add_connector(0, 2).expect("a straight gap");
+    assert!(t.net.lanes[0].next.contains(&added));
+    assert_eq!(t.net.lanes[added].next, [2]);
+}
