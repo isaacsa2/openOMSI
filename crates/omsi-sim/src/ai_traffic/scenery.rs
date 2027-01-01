@@ -546,6 +546,15 @@ impl SceneryGuard {
         kind == MotionKind::Road && !self.near.is_empty()
     }
 
+    /// Is there nothing to do for it before its next look?
+    fn at_rest(&self, time: f32) -> bool {
+        time < self.next_look
+            && self.contact.is_none()
+            && self.held == 0.0
+            && self.nudge_until.is_none()
+            && self.gave_up.is_empty()
+    }
+
     /// One step of the body of the car `state` plans for (`AiBody::step` along `way`, for
     /// `dt` seconds), watched near the scenery - a recovering body picks its look-ahead
     /// first, and a step into something is taken back - and what the planner learns of
@@ -689,6 +698,9 @@ impl TrafficSim {
         let (stop_at, why) = self.double_park_stop(i, ts, (stop_at, why));
         let (stop_at, why) = self.police_stop(i, (stop_at, why));
         let (stop_at, why) = self.incident_stop(i, (stop_at, why));
+        if self.cars[i].guard.at_rest(self.time) {
+            return (stop_at, why);
+        }
         let Some(world) = self.occluders.clone() else {
             return (stop_at, why);
         };
@@ -963,38 +975,39 @@ impl TrafficSim {
                 })
                 .collect()
         });
-        let mut out: Vec<Obb> = Vec::new();
         let way = st.way(&self.net);
         let behind = -(st.rear + 2.0 + 12.0 * car.vehicle.trailers.len() as f32);
         let (mut d, mut q) = (behind, way.point(behind));
+        let mut pieces: Vec<Obb> = Vec::with_capacity(10);
         while d < reach + st.front {
             let p = std::mem::replace(&mut q, way.point(d + 10.0));
             let along = (q - p).truncate();
-            let chunk = Obb {
+            pieces.push(Obb {
                 center: (p.truncate() + q.truncate()) * 0.5,
                 half: DVec2::new(wide, 0.5 * along.length() + 1.0),
                 heading: along.x.atan2(along.y),
                 z0: p.z.min(q.z) + ROAD_CLEAR - 0.5,
                 z1: p.z.max(q.z) + height + 0.5,
                 ..Obb::point(DVec3::ZERO, 0.0)
-            };
-            for o in world.obstacles_near(&chunk) {
-                if out.iter().any(|x| same(x, &o))
-                    || self.scenery_through.iter().any(|x| same(x, &o))
-                    // its own stop's object: the bus pulls up with its flank past the
-                    // middle of that box (Omsi.exe 0x7dac5e), where the pole stands - it
-                    // stood there for `PATIENCE` and then drove through it
-                    || car.bus.as_ref().is_some_and(|b| b.at_own_stop(o.id))
-                    || parked
-                        .iter()
-                        .any(|p| (*p - o.center).length() < PARKED_NEAR)
-                {
-                    continue;
-                }
-                out.push(o);
-            }
+            });
             d += 10.0;
         }
+        let mut out: Vec<Obb> = Vec::new();
+        world.obstacles_along(&pieces, |o| {
+            if out.iter().any(|x| same(x, &o))
+                || self.scenery_through.iter().any(|x| same(x, &o))
+                // its own stop's object: the bus pulls up with its flank past the
+                // middle of that box (Omsi.exe 0x7dac5e), where the pole stands - it
+                // stood there for `PATIENCE` and then drove through it
+                || car.bus.as_ref().is_some_and(|b| b.at_own_stop(o.id))
+                || parked
+                    .iter()
+                    .any(|p| (*p - o.center).length() < PARKED_NEAR)
+            {
+                return;
+            }
+            out.push(o);
+        });
         out
     }
 

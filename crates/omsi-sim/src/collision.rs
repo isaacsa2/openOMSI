@@ -761,6 +761,38 @@ impl CollisionWorld {
         out
     }
 
+    /// What [`Self::obstacles_near`] finds for each of `pieces`, one after the other (a way
+    /// cut into pieces), as `each`: the grid is asked once for all of them.
+    pub fn obstacles_along(&self, pieces: &[Obb], mut each: impl FnMut(Obb)) {
+        let Some(first) = pieces.first() else {
+            return;
+        };
+        let (lo, hi) = pieces
+            .iter()
+            .fold((first.center, first.center), |(lo, hi), p| {
+                let r = DVec2::splat(p.radius());
+                (lo.min(p.center - r), hi.max(p.center + r))
+            });
+        let mut whole = *first;
+        (whole.center, whole.half) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
+        let (boxes, meshes) = (self.near(&whole), self.meshes_near(&whole));
+        for p in pieces {
+            let r = p.radius();
+            for o in boxes.iter().map(|&i| &self.boxes[i]) {
+                if (o.center - p.center).length() <= r + o.radius() {
+                    each(*o);
+                }
+            }
+            for &i in &meshes {
+                let bounds = &self.meshes[i].bounds;
+                if (bounds.center - p.center).length() <= r + bounds.radius() {
+                    let solid = Box3::from_obb(p);
+                    (self.meshes[i].parts_near(p, solid.as_ref()).into_iter()).for_each(&mut each);
+                }
+            }
+        }
+    }
+
     /// How many boxes the collision meshes are made of.
     pub fn mesh_parts(&self) -> usize {
         self.meshes.iter().map(|m| m.shape.parts.len()).sum()
@@ -960,6 +992,57 @@ mod tests {
         assert!((c.normal - DVec2::new(0.0, -1.0)).length() < 1e-9, "{c:?}");
         assert!((c.depth - 0.25).abs() < 1e-9, "{c:?}");
         assert!((c.point - DVec2::new(0.3, 6.0)).length() < 1e-6, "{c:?}");
+    }
+
+    /// A way asked for at once finds what its pieces find one by one.
+    #[test]
+    fn a_way_in_pieces_finds_what_each_piece_finds() {
+        let mut world = CollisionWorld::default();
+        let mut k = 1u32;
+        let mut random = |range: f64| {
+            k = k.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            f64::from(k >> 16) / 65_536.0 * range
+        };
+        for _ in 0..600 {
+            let size = [random(8.0) as f32, random(8.0) as f32, 3.0, 0.0, 0.0, 1.5];
+            let at = DVec3::new(random(200.0) - 100.0, random(200.0) - 100.0, 0.0);
+            world.add(Obb::from_box(size, at, random(360.0)));
+        }
+        let corner = |x: f64, z: f64| DVec3::new(x, 0.3 * z, z);
+        let tris = [
+            [corner(0.0, 0.0), corner(9.0, 0.0), corner(9.0, 4.0)],
+            [corner(0.0, 0.0), corner(9.0, 4.0), corner(0.0, 4.0)],
+        ];
+        let wall = std::sync::Arc::new(MeshShape::from_triangles(tris.into_iter(), 0.3));
+        for k in 0..12 {
+            let at = DVec3::new(random(120.0) - 60.0, random(120.0) - 60.0, 0.0);
+            world.add_mesh(MeshObstacle::new(wall.clone(), at, random(360.0), k));
+        }
+        let mut found = 0;
+        for way in 0..40 {
+            let turn = f64::from(way) * 9.0;
+            let pieces: Vec<Obb> = (0..8)
+                .map(|n| {
+                    let (x, y) = (turn.to_radians().sin(), turn.to_radians().cos());
+                    let on = f64::from(n) * 10.0 - 15.0;
+                    let at = DVec3::new(x * on, y * on, 0.0);
+                    Obb::from_box([5.8, 12.0, 3.0, 0.0, 0.0, 1.5], at, turn)
+                })
+                .collect();
+            let key = |o: &Obb| format!("{} {:?} {:?} {}", o.id, o.center, o.half, o.heading);
+            let mut one_by_one: Vec<String> = (pieces.iter())
+                .flat_map(|p| world.obstacles_near(p))
+                .map(|o| key(&o))
+                .collect();
+            let mut at_once = Vec::new();
+            world.obstacles_along(&pieces, |o| at_once.push(key(&o)));
+            found += at_once.len();
+            one_by_one.sort();
+            at_once.sort();
+            assert_eq!(at_once, one_by_one, "way {way}");
+        }
+        assert!(found > 500, "only {found} things beside the ways");
+        world.obstacles_along(&[], |_| panic!("no pieces, nothing found"));
     }
 
     #[test]
