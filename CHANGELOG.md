@@ -8,6 +8,10 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 
 ### New and improved
 
+- **Short graphics settings**: *Graphics*, in the launcher and in the game, now shows one page with the quality, the
+  screen and one level (Off to Very high) for the shadows, the lighting, the textures, the trees, the scenery and
+  the mirrors, and every option there says in plain words what it does. Every single setting is still there under
+  *Advanced graphics*, and your settings stay as they are.
 - **Fallen leaves in autumn**: leaves lie under the trees and gather along the kerbs. *Fallen leaves* in the graphics
   settings turns them off; on phones they are off at first.
 - **A setting for the fireworks**: *Options → Weather & effects → Fireworks* chooses between *Automatic*, *All*,
@@ -1086,6 +1090,11 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 
 ### Fixes
 
+- **AI cars turning into your road no longer stop half way and then pull out in front of you**: they go in one
+  go or let your bus by.
+- **Cars no longer back up behind your bus at a stop**: one close behind it rolled back four metres after
+  eight seconds.
+- **The AI traffic sees walls and buildings with *Collisions with objects* off**: it drove and backed up into them.
 - **Cars no longer stand nose to nose where a road narrows**: where a planter or an island leaves room for one car
   only, two AI cars drove in from both sides and blocked the road. The one that comes second now waits before it.
 - **Fireworks in the sky**: on New Year's Eve and the other days a map's fireworks go off, the rockets and their
