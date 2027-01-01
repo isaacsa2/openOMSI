@@ -3804,6 +3804,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "omsi-heap"
+version = "0.1.0"
+
+[[package]]
 name = "omsi-htmlengine"
 version = "0.1.0"
 dependencies = [
@@ -4355,6 +4359,7 @@ dependencies = [
  "omsi-cfg",
  "omsi-content",
  "omsi-geometry",
+ "omsi-heap",
  "omsi-lan",
  "omsi-map",
  "omsi-model",

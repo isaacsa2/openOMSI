@@ -87,6 +87,7 @@ Files in, plain data out.
 | `omsi-remote` | The remote cockpit: a page on a phone or tablet that shows and works the bus's switches |
 | `omsi-platform` | Updates and recovery, Discord and presence, the version stamp, quitting on signals (`quit`) |
 | `omsi-guard` | The start guard (see [Start guard](ARCHITECTURE.md#start-guard)) |
+| `omsi-heap` | The allocator's counts and, when the memory only grows, the code that keeps it (see [Memory](ARCHITECTURE.md#memory)) |
 | `omsi-plugin` | OMSI plugins (`.opl` and their DLLs, the 32-bit host) and Lua plugins ([Writing plugins](PLUGINS.md)) |
 
 ### Launcher
@@ -268,6 +269,13 @@ key.
 ## Memory
 
 On a Mac the CPU and the GPU share memory, so both count against one budget.
+
+### The watch
+
+The dedicated server says once a minute how much its own heap holds (`memory:` in its log). After
+five minutes in a row of growth, and always above 2 GB, `omsi-heap` notes one allocation per
+megabyte with its stack for four minutes; the log then tells the code that asked for what is still
+held. `OMSI_HEAP_WATCH=1` does so all the time.
 
 ### Textures
 

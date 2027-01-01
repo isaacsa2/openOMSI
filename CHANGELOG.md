@@ -1182,6 +1182,9 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 - **A dedicated server lets go of the ground nobody is on**: the road surfaces of every place a player had been
   to stayed in its memory until it was stopped, and ran it out of memory after an hour or two. They now go once
   every player is far away, and are laid again when one comes back. The traffic and the stops there stay.
+- **A dedicated server says what fills its memory**: its log tells once a minute how much it holds and, when that
+  only grows or passes 2 GB, which part of the program keeps it. When the memory runs out, the launcher says so
+  instead of only an exit code. The server no longer draws the displays of AI buses, which nobody sees there.
 - **A dedicated server lets go of the bus files it has sent**: up to 512 MB of them stayed in its memory until
   it was stopped, long after the players had them. As in a game that hosts, they now go after two minutes.
 - **Safer updates**: a dedicated server's `update` takes only a package the release's signed manifest lists, and
