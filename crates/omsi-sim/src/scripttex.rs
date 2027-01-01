@@ -55,10 +55,13 @@ impl ScriptTexture {
         }
     }
 
-    pub fn slots_of(model: &omsi_model::Model) -> Vec<ScriptTexture> {
+    /// The displays of a vehicle, no picture behind them when it is `unseen`.
+    pub fn slots_of(model: &omsi_model::Model, unseen: bool) -> Vec<ScriptTexture> {
         (0..model.script_textures.len())
             .map(|i| match model.script_textures[i] {
-                _ if model.script_texture_drawn_by_game(i) => ScriptTexture::drawn_by_game(),
+                _ if unseen || model.script_texture_drawn_by_game(i) => {
+                    ScriptTexture::drawn_by_game()
+                }
                 (w, h) => ScriptTexture::new(w, h),
             })
             .collect()
@@ -649,7 +652,7 @@ mod tests {
             "model.cfg",
             "[scripttexture]\n64\n32\n[navigatortexture]\n800\n480\n[htmltexture]\n16\n8\na.html\n",
         );
-        let slots = ScriptTexture::slots_of(&omsi_model::Model::parse(&cfg));
+        let slots = ScriptTexture::slots_of(&omsi_model::Model::parse(&cfg), false);
         let shape: Vec<_> = slots
             .iter()
             .map(|s| (s.width, s.height, s.is_drawn_by_game()))

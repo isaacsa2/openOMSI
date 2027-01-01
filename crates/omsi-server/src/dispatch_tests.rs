@@ -183,6 +183,21 @@ fn a_bus_leaves_on_time_serves_its_stops_and_goes_at_the_end_of_its_tour() {
     assert!(t.cars.is_empty(), "its tour is over, nobody sees it go");
 }
 
+/// Nobody looks at the displays of the server's own vehicles: a fleet of modern buses kept
+/// some megabytes of pictures each.
+#[test]
+fn a_bus_keeps_no_pictures_of_its_displays() {
+    let town = Town::new(LaneKind::Street, &buses());
+    let display = "[scripttexture]\n1024\n512\n";
+    std::fs::write(town.dir.join("model.cfg"), display.repeat(3)).unwrap();
+    let mut timetable = town.timetable(ModeSet::of(TransportMode::Bus));
+    let mut t = town.traffic(4);
+    town.run(&mut timetable, &mut t, 30.0);
+    let displays = &t.cars[0].vehicle.host.script_textures;
+    assert_eq!(displays.len(), 3);
+    assert!(displays.iter().all(|d| d.rgba.len() <= 4));
+}
+
 #[test]
 fn a_bus_goes_on_with_the_tiles_and_waits_for_them_at_their_edge() {
     let town = Town::new(LaneKind::Street, &buses());

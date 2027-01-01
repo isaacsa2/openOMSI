@@ -71,7 +71,7 @@ impl VehicleHost {
 
     /// A drawing callback (see [`VehicleHost::callback`], which hands only those here).
     pub(super) fn draw_callback(&mut self, cb: Option<Cb>, stacks: &mut Stacks) {
-        let draw_script_textures = !self.remote_script_textures;
+        let draw_script_textures = !self.remote_script_textures && !self.unseen;
         match cb {
             Some(Cb::GetFontIndex) => {
                 let font = stacks.pop_str();
