@@ -574,6 +574,41 @@ fn a_car_that_found_its_way_free_still_sees_the_next_wall_in_time() {
     }
 }
 
+/// A wall behind a bend, wherever it stands on the road after it: a look goes further than
+/// the car needs to stop, and what it sees there must neither stop the car too soon nor be
+/// forgotten until it is too late.
+#[test]
+fn a_wall_behind_a_bend_is_seen_in_time() {
+    let f = Fixture::new();
+    for (k, speed) in [6.0f32, 12.0].into_iter().enumerate() {
+        for step in 0..10 {
+            let (r, on) = (15.0, 6.0 + 5.0 * f64::from(step));
+            let wall = block(DVec2::new(r + on, 120.0 + r), DVec2::new(0.3, 3.0), 0.0);
+            let mut t = traffic(&f, turn(r));
+            with_scenery(&mut t, &[wall]);
+            let id = add_car(&mut t, &f, 0, 60.0, 0x61 + k as u64, Some(speed));
+            let (mut worst, mut emergencies, mut stood) = (0.0f64, 0, 0.0f32);
+            for _ in 0..(40.0 / 0.02) as usize {
+                t.advance(0.02, None);
+                worst = worst.max(depth_in(&t, id, &wall));
+                let c = car(&t, id);
+                emergencies += c.state.emergency_began as u32;
+                stood += if c.state.speed < 0.05 { 0.02 } else { 0.0 };
+                if stood > 2.0 {
+                    break;
+                }
+            }
+            let case = format!("{speed} m/s, the wall {on} m behind the bend");
+            assert_eq!(worst, 0.0, "{case}: {worst:.2} m into it");
+            assert!(stood > 2.0, "{case}: it did not stop");
+            assert_eq!(emergencies, 0, "{case}: an emergency");
+            let c = car(&t, id);
+            let gap = r + on - 0.3 - (c.vehicle.position.x + c.state.front as f64);
+            assert!(gap < 3.0, "{case}: it stopped {gap:.1} m short of it");
+        }
+    }
+}
+
 /// A fence a map laid piece by piece across the way (13 pieces 2 m apart, #4035): the car
 /// stands `PATIENCE` seconds for the first and gives the whole run up with it, rather than
 /// standing as long again for every piece.

@@ -57,6 +57,8 @@ const RUN_MAX: f32 = 100.0;
 pub const RECOVER_FOR: f32 = 2.0;
 /// A step that takes the body this much deeper into something (m) is taken back.
 const DEEPER: f64 = 0.005;
+/// ... and no step takes a body further than this (m).
+const STEP_MOST: f64 = 5.0;
 /// Spacing of the predicted poses (m, twice that beyond 20 m).
 const STEP: f32 = 0.5;
 /// How far the way is nudged round something at the side, in the order tried (m).
@@ -339,14 +341,16 @@ pub fn first_contact(
         }
     }
     let touches = |origin: DVec2, heading: f64, z: f64, sections: &[SectionPose]| -> Option<Hit> {
-        for (part, bx) in shape.boxes(origin, heading, z, sections).iter().enumerate() {
-            for (o, _) in obstacles.iter().zip(&touching).filter(|(_, t)| !**t) {
-                if let Some(h) = hit_of(bx, o, part) {
-                    return Some(h);
-                }
-            }
+        let first = |part: usize, bx: &Obb| {
+            (obstacles.iter().zip(&touching))
+                .filter(|(_, t)| !**t)
+                .find_map(|(o, _)| hit_of(bx, o, part))
+        };
+        if shape.sections.is_empty() {
+            return first(0, &shape.main_box(origin, heading, z));
         }
-        None
+        let boxes = shape.boxes(origin, heading, z, sections);
+        (boxes.iter().enumerate()).find_map(|(part, bx)| first(part, bx))
     };
     let z0 = way(0.0).z;
     let mut sections = poses.to_vec();
@@ -498,9 +502,9 @@ fn in_reach(
 struct Free {
     /// Its odometer at the end of it.
     until: f32,
-    /// Two places on the way then, by the odometer: a turn chosen since, a change of lane or
-    /// a pull to the side moves them.
-    way: [(f32, DVec3); 2],
+    /// Places on the way then, by the odometer: a turn chosen since, a change of lane or a
+    /// pull to the side moves them.
+    way: [(f32, DVec3); 4],
     /// How much scenery there was (`amount`): more comes with a new tile.
     scenery: usize,
 }
@@ -554,8 +558,9 @@ impl SceneryGuard {
         ground: Option<&dyn Fn(f64, f64) -> Option<f64>>,
         contact: Option<&dyn crate::rigid::Ground>,
     ) -> crate::traffic::BodyLink {
-        let before = self.watching(body.kind).then(|| body.clone());
-        if before.is_some() && state.reverse_target.is_none() {
+        let watching = self.watching(body.kind);
+        let before = (watching && self.beside(body)).then(|| body.clone());
+        if watching && state.reverse_target.is_none() {
             self.pick_horizon(body, way, state.speed);
         } else if state.reverse_target.is_some() {
             body.look_scale = 1.0;
@@ -570,7 +575,12 @@ impl SceneryGuard {
         }
         match before {
             Some(b) => self.after_step(b, body, dt),
-            None => self.rejected = false,
+            None => {
+                self.rejected = false;
+                if watching {
+                    self.step_was_free(body, dt);
+                }
+            }
         }
         super::body_link::link(state, net, body)
     }
@@ -634,12 +644,28 @@ impl SceneryGuard {
                 self.stuck = 0.0;
             }
         } else {
-            self.recover = (self.recover - dt).max(0.0);
-            if self.recover <= 0.0 {
-                self.stuck = 0.0;
-                body.look_scale = 1.0;
-            }
+            self.step_was_free(body, dt);
         }
+    }
+
+    /// A step that ran into nothing: the recovery runs out.
+    fn step_was_free(&mut self, body: &mut AiBody, dt: f32) {
+        self.recover = (self.recover - dt).max(0.0);
+        if self.recover <= 0.0 {
+            self.stuck = 0.0;
+            body.look_scale = 1.0;
+        }
+    }
+
+    /// Does anything stand so near the main body that its next step could touch it?
+    fn beside(&self, body: &AiBody) -> bool {
+        let shape = &self.shape;
+        let size = shape.front.max(shape.rear).hypot(shape.half_width) + STEP_MOST;
+        let at = body.position.truncate();
+        (self.near.iter()).any(|o| {
+            let reach = size + o.radius();
+            (o.center - at).length_squared() <= reach * reach
+        })
     }
 }
 
@@ -824,24 +850,28 @@ impl TrafficSim {
     /// A look along car `i`'s way (see the module): the scenery near it, where the body
     /// would first touch it, and a nudge round it where it touches at the side.
     fn look_at_scenery(&mut self, i: usize, world: &CollisionWorld, ts: &TickScene) {
-        let near = self.scenery_near_way(i, world, scenery_reach(&self.cars[i].state));
+        let reach = scenery_reach(&self.cars[i].state);
+        let far = (reach + LOOK_ON).min(REACH_MOST);
+        let near = self.scenery_near_way(i, world, far);
         let net = &self.net;
         let car = &self.cars[i];
         let st = &car.state;
         let road_z = car.body.position.z;
         let (shape, poses) = Shape::of(&car.vehicle, (st.front, st.rear, car.half_width), road_z);
-        let reach = scenery_reach(st);
         let way = st.way(net);
         let way = |d: f32| way.point(d);
-        let clear = keeps_clear(&car.body, &shape, &way, reach, &near);
-        let hit = (!clear)
+        let clear = keeps_clear(&car.body, &shape, &way, far, &near);
+        let ahead = (!clear)
             .then(|| {
-                let (near, reach) = in_reach(&car.body, &shape, &way, reach, &near);
+                let (near, far) = in_reach(&car.body, &shape, &way, far, &near);
                 first_contact(
-                    &car.body, &shape, &poses, &way, road_z, st.speed, reach, &near, true,
+                    &car.body, &shape, &poses, &way, road_z, st.speed, far, &near, true,
                 )
             })
             .flatten();
+        // (what it sees beyond its reach only tells how long it need not look again)
+        let hit = ahead.filter(|h| h.at <= reach);
+        let seen = ahead.map_or(far, |h| h.at - (reach - scenery_needed(st)));
         // round it at the side, if a nudge within the lane clears it and everybody else -
         // or away from what a corner touches already
         let beside_now = || {
@@ -854,8 +884,8 @@ impl TrafficSim {
             .or_else(|| (!clear && hit.is_none()).then(beside_now).flatten());
         let nudge = side.and_then(|h| self.nudge_round(i, &h, &shape, &poses, &near, ts));
         let free = side.or(hit).is_none().then(|| Free {
-            until: st.odometer + reach,
-            way: [0.5, 1.0].map(|part| (st.odometer + part * reach, way(part * reach))),
+            until: st.odometer + seen,
+            way: [0.25, 0.5, 0.75, 1.0].map(|part| (st.odometer + part * seen, way(part * seen))),
             scenery: amount(world),
         });
         let was = self.cars[i].guard.contact.is_some();
@@ -914,29 +944,31 @@ impl TrafficSim {
             .unwrap_or(1.5)
             .max(1.0);
         let wide = car.half_width as f64 + 2.0 + 0.5 * car.vehicle.trailers.len() as f64;
-        let parked: Vec<DVec2> = self
-            .way_lanes(st, reach + 10.0)
-            .into_iter()
-            .chain(st.prev_lane.map(|p| (p, 0.0)))
-            .flat_map(|(l, _)| {
-                let lane = &self.net.lanes[l];
-                self.parked
-                    .get(&l)
-                    .into_iter()
-                    .flatten()
-                    .map(move |&(s, lat)| {
-                        let (q, h) = lane.at(s);
-                        let hr = (h as f64).to_radians();
-                        q.truncate() + DVec2::new(hr.cos(), -hr.sin()) * lat as f64
-                    })
-            })
-            .collect();
+        // (asked for only where something stands beside the way)
+        let parked = std::cell::LazyCell::new(|| -> Vec<DVec2> {
+            self.way_lanes(st, reach + 10.0)
+                .into_iter()
+                .chain(st.prev_lane.map(|p| (p, 0.0)))
+                .flat_map(|(l, _)| {
+                    let lane = &self.net.lanes[l];
+                    self.parked
+                        .get(&l)
+                        .into_iter()
+                        .flatten()
+                        .map(move |&(s, lat)| {
+                            let (q, h) = lane.at(s);
+                            let hr = (h as f64).to_radians();
+                            q.truncate() + DVec2::new(hr.cos(), -hr.sin()) * lat as f64
+                        })
+                })
+                .collect()
+        });
         let mut out: Vec<Obb> = Vec::new();
         let way = st.way(&self.net);
         let behind = -(st.rear + 2.0 + 12.0 * car.vehicle.trailers.len() as f32);
-        let mut d = behind;
+        let (mut d, mut q) = (behind, way.point(behind));
         while d < reach + st.front {
-            let (p, q) = (way.point(d), way.point(d + 10.0));
+            let p = std::mem::replace(&mut q, way.point(d + 10.0));
             let along = (q - p).truncate();
             let chunk = Obb {
                 center: (p.truncate() + q.truncate()) * 0.5,
@@ -1050,8 +1082,13 @@ impl TrafficSim {
 /// braking, a second and a half more and a car's length, 10 to 60 m.
 pub(super) fn scenery_reach(st: &AiState) -> f32 {
     let v = st.speed.max(0.0);
-    (v * v / (2.0 * st.decel.max(1.0)) + 1.5 * v + 8.0).clamp(10.0, 60.0)
+    (v * v / (2.0 * st.decel.max(1.0)) + 1.5 * v + 8.0).clamp(10.0, REACH_MOST)
 }
+
+/// The furthest a look goes (m).
+const REACH_MOST: f32 = 60.0;
+/// How much further than `scenery_reach` a look goes, so that the next one is not due soon.
+const LOOK_ON: f32 = 25.0;
 
 /// How much of the way must be known to be free (m): what `scenery_reach` looks at, less half
 /// of the room to spare in it.
