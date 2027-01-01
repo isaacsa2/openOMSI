@@ -1180,6 +1180,8 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
   every player is far away, and are laid again when one comes back. The traffic and the stops there stay.
 - **The server launcher says when the server ran out of memory**, instead of only an exit code, and keeps reading the
   server when its own terminal is closed. The server no longer draws the displays of AI buses, which nobody sees there.
+- **Timetable buses no longer fill the memory at a gap in a map's roads**: where the gap was too sharp to be
+  driven across, every bus sent over it added another piece of road that nobody could use.
 - **Safer updates**: a dedicated server's `update` takes only a package the release's signed manifest lists, and
   the game never goes back by itself to a release from before the signed ones (0.3.60).
 - **The panel of `openomsi-server-launcher --web` opens only with the whole address it prints**, which now holds a
