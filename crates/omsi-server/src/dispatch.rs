@@ -41,6 +41,7 @@ impl Yard<'_> {
     ) -> VehicleInstance {
         let mut host = host;
         host.paint_scheme = Some(scheme);
+        host.unseen = true;
         let mut v = VehicleInstance::new(cars[0].0.clone(), host);
         // (an aircraft keeps the height of its flight path; a rail vehicle rides its track, but
         // its scripts look for the wire)

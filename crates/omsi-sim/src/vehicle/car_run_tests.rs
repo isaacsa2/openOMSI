@@ -515,6 +515,24 @@ fn cars_without_place_variables_need_no_run() {
     assert!(uses_place_in_train(&unit_car()));
 }
 
+/// A train nobody sees (a dedicated server's) keeps no picture of any car's displays.
+#[test]
+fn an_unseen_train_keeps_no_pictures_of_its_displays() {
+    for unseen in [false, true] {
+        let mut car = unit_car();
+        let model = &mut Arc::get_mut(&mut car).unwrap().model;
+        model.script_textures = vec![(64, 32)];
+        let mut host = VehicleHost::new(Default::default());
+        host.unseen = unseen;
+        let mut v = VehicleInstance::new(car.clone(), host);
+        v.attach_trailer_ex(car, false);
+        run_frames(&mut v, 3);
+        let own = [&v.host.script_textures, &v.trailers[0].script_textures];
+        let bytes: usize = own.iter().copied().flatten().map(|t| t.rgba.len()).sum();
+        assert_eq!(bytes > 4, !unseen, "{bytes} bytes");
+    }
+}
+
 /// A car with scripts of its own but no control cables and no place variables runs them:
 /// its own motor and brakes are not left standing because nothing links it to the others.
 #[test]

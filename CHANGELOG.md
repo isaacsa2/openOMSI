@@ -1106,6 +1106,8 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 - **A dedicated server lets go of the ground nobody is on**: the road surfaces of every place a player had been
   to stayed in its memory until it was stopped, and could run it out of memory. They now go once
   every player is far away, and are laid again when one comes back. The traffic and the stops there stay.
+- **A dedicated server keeps no pictures of its buses' displays**: nobody looks at them there, and each player's
+  game draws its own. Sixty buses with four large displays each took a gigabyte of the server's memory.
 - **The launcher's map waits for the trip you chose**: while the route of another trip was read, the map still showed
   the old one, with the new trip's stops and times on it. It now says that it is reading.
 - **The game starts again by itself after the graphics driver gave up**, as it was meant to: when the driver
