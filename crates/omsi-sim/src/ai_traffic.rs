@@ -13,6 +13,7 @@ pub mod admission;
 pub mod autopilot;
 #[cfg(test)]
 mod autopilot_tests;
+pub mod back_out;
 pub mod berths;
 pub mod blind_spot;
 pub mod blocks;
@@ -194,6 +195,8 @@ pub struct TrafficSim {
     /// The rules of the map's country that OMSI's traffic does not keep
     /// (`[openomsi_traffic]`); none by default.
     pub laws: laws::TrafficLaws,
+    /// The map's `ai_back_out.cfg` (`back_out`); None without the file.
+    pub back_out: Option<back_out::Config>,
     /// Tiles whose lanes the network has (lanes stay once they are in).
     pub lane_tiles: hashbrown::HashSet<(i32, i32)>,
     /// Counts the times tiles brought their lanes: whoever resolved something against the
