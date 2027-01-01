@@ -610,10 +610,8 @@ mod tests {
 
     #[test]
     fn a_server_without_memory_is_told_from_a_player_who_says_so() {
-        assert!(ran_out_of_memory("memory allocation of 2067192 bytes failed"));
-        assert!(!ran_out_of_memory(
-            "[INFO] LAN chat <A> memory allocation of 2067192 bytes failed"
-        ));
+        assert!(ran_out_of_memory("memory allocation of 72 bytes failed"));
+        assert!(!ran_out_of_memory("> memory allocation of 72 bytes failed"));
     }
 
     /// A stand-in for the server: a script that answers its console as the server does.
