@@ -213,6 +213,7 @@ impl Traffic {
         sim.player_density_curve = crate::settings::Settings::traffic_density_curve();
         apply_settings(&mut sim, &crate::settings::Settings::load());
         sim.laws = laws;
+        sim.back_out = omsi_sim::ai_traffic::back_out::Config::load(&world.map_dir);
         sim.extended = extended;
         sim.cyclists.bicycle = bicycle;
         let mut traffic = Traffic::with_sim(sim, root);

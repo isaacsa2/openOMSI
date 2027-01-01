@@ -503,6 +503,12 @@ impl AiBody {
         recoil_speed
     }
 
+    /// Move it as `kind` from now on, standing on its way afresh.
+    pub(crate) fn place_on_way(&mut self, kind: MotionKind) {
+        self.kind = kind;
+        self.started = false;
+    }
+
     fn settle_collision(&mut self, dt: f32) {
         if self.kind != MotionKind::Road || dt <= 0.0 {
             return;

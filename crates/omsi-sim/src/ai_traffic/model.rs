@@ -227,6 +227,8 @@ pub struct AiCar {
     pub horn_room: Option<super::horn_room::HornRoom>,
     /// A short, guarded reverse maneuver used to recover from a stationary road blockage.
     pub recovery: super::reversing::Recovery,
+    /// Backing out of a dead-end bay (`back_out`).
+    pub back_out: Option<super::back_out::Maneuver>,
 }
 
 /// A free parking space beside a lane that a car means to park in: the space of parked car
@@ -1426,6 +1428,7 @@ impl TrafficSim {
             police: None,
             horn_room: None,
             recovery: Default::default(),
+            back_out: None,
             park: None,
             seed,
             scheme,
