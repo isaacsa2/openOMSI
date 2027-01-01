@@ -10,7 +10,10 @@ use std::collections::BTreeSet;
 pub const STREAM_TILE_LIMIT: usize = 192;
 /// Until entity-aware unloading can retire old lane indices, bound total
 /// populated tiles instead of accumulating the entire map indefinitely.
+/// (Their lanes and stops. The ground, far bigger, comes and goes: [`ground_tiles`].)
 pub const MAX_POPULATED_TILES: usize = 512;
+/// The most tiles whose ground is laid again at once.
+const GROUND_BATCH: usize = 8;
 pub const STREAM_NEIGHBOR_RADIUS: i32 = 2;
 
 /// Request only unloaded tiles, keeping the player's prioritized order and
@@ -29,6 +32,36 @@ pub fn populated_new_tiles(
         .filter(|key| !loaded.contains(key) && selected.insert(*key))
         .take(budget)
         .collect()
+}
+
+/// The tiles that have their ground (road surfaces and wheel meshes, megabytes a tile) once
+/// the populated ones of `desired` have theirs. What is laid next to those stays, so that
+/// driving to and fro over a tile's edge reads nothing anew; the rest goes. None: nothing is
+/// missing.
+pub fn ground_tiles(
+    desired: &[(i32, i32)],
+    populated: &BTreeSet<(i32, i32)>,
+    laid: &BTreeSet<(i32, i32)>,
+) -> Option<BTreeSet<(i32, i32)>> {
+    let mut ground: BTreeSet<_> = desired
+        .iter()
+        .copied()
+        .filter(|key| populated.contains(key))
+        .collect();
+    if ground.is_subset(laid) {
+        return None;
+    }
+    let beside: Vec<_> = laid
+        .iter()
+        .copied()
+        .filter(|&(x, y)| {
+            (-1..=1).any(|dx| {
+                (-1..=1).any(|dy| ground.contains(&(x.saturating_add(dx), y.saturating_add(dy))))
+            })
+        })
+        .collect();
+    ground.extend(beside);
+    Some(ground)
 }
 
 pub fn interest_tiles(
@@ -209,10 +242,18 @@ pub fn apply_populated_update(
     update.keys
 }
 
+/// The tiles to read, and for a populated world those that have their ground from then on.
+struct Request {
+    keys: Vec<(i32, i32)>,
+    ground: BTreeSet<(i32, i32)>,
+}
+
 pub struct StreamWorker {
-    requests: std::sync::mpsc::Sender<Vec<(i32, i32)>>,
+    requests: std::sync::mpsc::Sender<Request>,
     results: std::sync::mpsc::Receiver<Option<StreamUpdate>>,
     worker: std::thread::JoinHandle<()>,
+    /// The ground last asked for (a populated world's).
+    laid: BTreeSet<(i32, i32)>,
 }
 
 impl StreamWorker {
@@ -224,8 +265,9 @@ impl StreamWorker {
         Self::start_mode(world, false, Vec::new())
     }
 
-    /// The renderer-free AI host may add new regions but must never prune
-    /// ground or replace the lane network out from beneath running scripts.
+    /// The renderer-free AI host may add new regions but must never replace the lane
+    /// network out from beneath running scripts. The ground far from every player goes: an AI
+    /// vehicle there stands on the terrain or keeps its lane's height.
     pub fn start_populated(
         world: crate::world::HostWorld,
         initial: Vec<(i32, i32)>,
@@ -238,13 +280,18 @@ impl StreamWorker {
         populated: bool,
         initial: Vec<(i32, i32)>,
     ) -> std::io::Result<Self> {
-        let (requests, pending) = std::sync::mpsc::channel::<Vec<(i32, i32)>>();
+        let (requests, pending) = std::sync::mpsc::channel::<Request>();
         let (complete, results) = std::sync::mpsc::channel();
+        let laid = initial.iter().copied().collect();
         let worker = std::thread::Builder::new()
             .name("omsi-cpu-tile-stream".into())
             .spawn(move || {
                 let mut retained: BTreeSet<_> = initial.into_iter().collect();
-                while let Ok(requested) = pending.recv() {
+                while let Ok(Request {
+                    keys: requested,
+                    ground,
+                }) = pending.recv()
+                {
                     // In simulated mode the thread only parses new tiles.
                     // Older map regions stay attached to live AI route indices.
                     let keys: Vec<_> = if populated {
@@ -255,6 +302,15 @@ impl StreamWorker {
                     } else {
                         requested
                     };
+                    if populated {
+                        // (back where a player was before: only the ground went. A few
+                        // tiles at a time, each is at its biggest while it is laid)
+                        let mut back = world.keep_surfaces(&ground);
+                        back.retain(|key| !keys.contains(key));
+                        for some in back.chunks(GROUND_BATCH) {
+                            world.install_spline_ground_surfaces(some);
+                        }
+                    }
                     if keys.is_empty() {
                         if complete.send(None).is_err() {
                             break;
@@ -303,11 +359,28 @@ impl StreamWorker {
             requests,
             results,
             worker,
+            laid,
         })
     }
 
     pub fn request(&self, keys: Vec<(i32, i32)>) -> bool {
-        self.requests.send(keys).is_ok()
+        let ground = BTreeSet::new();
+        self.requests.send(Request { keys, ground }).is_ok()
+    }
+
+    /// Ask for what a populated world lacks around the players: the `new` tiles, and the
+    /// ground of the `desired` ones where it went (`current`: the populated tiles). None:
+    /// nothing is missing. Some(false): the worker is gone.
+    pub fn request_populated(
+        &mut self,
+        desired: &[(i32, i32)],
+        current: &BTreeSet<(i32, i32)>,
+        new: Vec<(i32, i32)>,
+    ) -> Option<bool> {
+        let populated = current.iter().chain(&new).copied().collect();
+        let ground = ground_tiles(desired, &populated, &self.laid)?;
+        self.laid = ground.clone();
+        Some(self.requests.send(Request { keys: new, ground }).is_ok())
     }
 
     /// Ok(None) means the worker rejected the requested region; Empty means
@@ -321,6 +394,7 @@ impl StreamWorker {
             requests,
             results: _,
             worker,
+            laid: _,
         } = self;
         drop(requests);
         if worker.join().is_err() {
@@ -362,6 +436,30 @@ mod tests {
             populated_new_tiles(&desired, &current, MAX_POPULATED_TILES).len(),
             4
         );
+    }
+
+    #[test]
+    fn ground_far_from_every_player_goes_and_comes_back_with_one() {
+        let block = |x0: i32| -> Vec<(i32, i32)> {
+            (x0..x0 + 5)
+                .flat_map(|x| (0..5).map(move |y| (x, y)))
+                .collect()
+        };
+        let set = |keys: Vec<(i32, i32)>| keys.into_iter().collect::<BTreeSet<_>>();
+        let populated = set((0..100).flat_map(|x| (0..5).map(move |y| (x, y))).collect());
+        let laid = set(block(0));
+        assert_eq!(ground_tiles(&block(0), &populated, &laid), None);
+        // one tile on: the row left behind stays, and so nothing is read on the way back
+        let on = ground_tiles(&block(1), &populated, &laid).unwrap();
+        assert_eq!(on, &laid | &set(block(1)));
+        assert_eq!(ground_tiles(&block(0), &populated, &on), None);
+        // far away: the old ground goes, and is asked for again with a player there
+        let far = ground_tiles(&block(50), &populated, &on).unwrap();
+        assert_eq!(far, set(block(50)));
+        let back = ground_tiles(&block(0), &populated, &far);
+        assert_eq!(back, Some(laid.clone()));
+        // a tile past `MAX_POPULATED_TILES` never counts as missing
+        assert_eq!(ground_tiles(&[(900, 0)], &populated, &laid), None);
     }
 
     #[test]
@@ -415,6 +513,37 @@ mod tests {
                 Err(error) => panic!("stream worker disconnected: {error}"),
             }
         }
+        worker.stop();
+
+        // a populated world: a player goes to the far tile and comes back
+        let wait = |worker: &StreamWorker| {
+            while Instant::now() < until {
+                match worker.poll() {
+                    Ok(update) => return update.map(|u| u.keys),
+                    Err(_) => std::thread::sleep(Duration::from_millis(20)),
+                }
+            }
+            panic!("the worker did not answer")
+        };
+        let (here, there) = ((0, 0), (20, 0));
+        let mut world =
+            crate::world::HostWorld::open(&root, &map_dir.join("global.cfg"), 19890530).unwrap();
+        world.install_spline_ground_surfaces(&[here]);
+        let data = world.data.clone();
+        let laid = || -> Vec<_> { data.peek().ground.surfaces.keys().copied().collect() };
+        let mut worker = StreamWorker::start_populated(world, vec![here]).unwrap();
+        let mut populated = BTreeSet::from([here]);
+        let asked = worker.request_populated(&[there], &populated, vec![there]);
+        assert_eq!(asked, Some(true));
+        assert_eq!(wait(&worker), Some(vec![there]));
+        assert_eq!(laid(), [there], "the ground nobody is on goes");
+        populated.insert(there);
+        let asked = worker.request_populated(&[here], &populated, Vec::new());
+        assert_eq!(asked, Some(true));
+        assert_eq!(wait(&worker), None, "its lanes are not added twice");
+        assert_eq!(laid(), [here]);
+        let asked = worker.request_populated(&[here], &populated, Vec::new());
+        assert_eq!(asked, None);
         worker.stop();
         omsi_cfg::remove_content_root(&root);
         fs::remove_dir_all(&root).unwrap();

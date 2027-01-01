@@ -1175,6 +1175,9 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 - **AI cars brake hard less often**: where the loaded part of the road ends they no longer move over into a
   turning lane at the last moment, and a car behind another that joins from the side follows it instead of
   braking for the junction again and again.
+- **A dedicated server lets go of the ground nobody is on**: the road surfaces of every place a player had been
+  to stayed in its memory until it was stopped, and ran it out of memory after an hour or two. They now go once
+  every player is far away, and are laid again when one comes back. The traffic and the stops there stay.
 - **Safer updates**: a dedicated server's `update` takes only a package the release's signed manifest lists, and
   the game never goes back by itself to a release from before the signed ones (0.3.60).
 - **The panel of `openomsi-server-launcher --web` opens only with the whole address it prints**, which now holds a
