@@ -171,6 +171,7 @@ impl TrafficSim {
             self.since_player_at_stop + dt
         };
         self.held_at_red = 0;
+        self.scenery_now.step(&self.occluders);
         self.player_turn = player_turn_of(self.player_turn, self.player, player, dt);
         self.player = player;
         // (refilled, not made anew: fifty times a second, for every car)

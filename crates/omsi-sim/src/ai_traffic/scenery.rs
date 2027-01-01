@@ -527,13 +527,29 @@ struct Free {
     /// Places on the way then, by the odometer: a turn chosen since, a change of lane or a
     /// pull to the side moves them.
     way: [(f32, DVec3); 4],
-    /// How much scenery there was (`amount`): more comes with a new tile.
-    scenery: usize,
+    /// The scenery it was found in (`SceneryNow::number`): another comes with each new tile.
+    scenery: u32,
 }
 
-/// How much scenery `world` holds.
-fn amount(world: &CollisionWorld) -> usize {
-    world.boxes.len() + world.meshes.len()
+/// The collision world of the last step, and how many there have been.
+#[derive(Default)]
+pub struct SceneryNow {
+    world: Option<Arc<CollisionWorld>>,
+    number: u32,
+}
+
+impl SceneryNow {
+    pub(super) fn step(&mut self, world: &Option<Arc<CollisionWorld>>) {
+        let same = match (&self.world, world) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.world = world.clone();
+            self.number = self.number.wrapping_add(1);
+        }
+    }
 }
 
 /// One car's watch over the scenery (see the module).
@@ -751,7 +767,7 @@ impl TrafficSim {
             self.give_up(i, g, "could not steer free of");
         }
         if self.time >= self.cars[i].guard.next_look {
-            if self.still_free(i, &world) {
+            if self.still_free(i) {
                 self.cars[i].guard.next_look = self.time + LOOK_EVERY;
             } else {
                 self.look_at_scenery(i, &world, ts);
@@ -874,7 +890,7 @@ impl TrafficSim {
     }
 
     /// Is what car `i`'s last look found free still ahead of it, and enough to stop in?
-    fn still_free(&self, i: usize, world: &CollisionWorld) -> bool {
+    fn still_free(&self, i: usize) -> bool {
         let car = &self.cars[i];
         let (st, guard) = (&car.state, &car.guard);
         let Some(free) = &guard.free else {
@@ -884,7 +900,7 @@ impl TrafficSim {
             || guard.nudge_until.is_some()
             || guard.recover > 0.0
             || car.body.loose
-            || free.scenery != amount(world)
+            || free.scenery != self.scenery_now.number
         {
             return false;
         }
@@ -933,7 +949,7 @@ impl TrafficSim {
         let free = side.or(hit).is_none().then(|| Free {
             until: st.odometer + seen,
             way: [0.25, 0.5, 0.75, 1.0].map(|part| (st.odometer + part * seen, way(part * seen))),
-            scenery: amount(world),
+            scenery: self.scenery_now.number,
         });
         let was = self.cars[i].guard.contact.is_some();
         let car = &mut self.cars[i];

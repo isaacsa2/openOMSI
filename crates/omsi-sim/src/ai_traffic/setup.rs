@@ -221,6 +221,7 @@ impl TrafficSim {
             aboard: None,
             road_ended: None,
             occluders: None,
+            scenery_now: Default::default(),
             walkers: Vec::new(),
             people: Vec::new(),
             initial: true,

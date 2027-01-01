@@ -574,6 +574,51 @@ fn a_car_that_found_its_way_free_still_sees_the_next_wall_in_time() {
     }
 }
 
+/// Scenery that changes within what a car had already found free, as when a tile of the map
+/// goes and another comes: it looks again at once, also when there is no more of it than
+/// before.
+#[test]
+fn a_wall_that_comes_on_a_way_found_free_is_seen_in_time() {
+    let f = Fixture::new();
+    let far = block(DVec2::new(0.0, 5000.0), DVec2::new(1.0, 1.0), 0.0);
+    for (k, speed) in [3.0f32, 6.0, 10.0].into_iter().enumerate() {
+        for room in [3.0, 8.0] {
+            let line = super::scenario_tests::street(DVec3::ZERO, 0.0, 600.0);
+            let mut net = Network {
+                lanes: vec![line],
+                ..Default::default()
+            };
+            net.link(1.5);
+            let mut t = traffic(&f, net);
+            with_scenery(&mut t, &[far]);
+            let id = add_car(&mut t, &f, 0, 10.0, 0x31 + k as u64, Some(speed));
+            for _ in 0..25 {
+                t.advance(0.02, None);
+            }
+            let c = car(&t, id);
+            let at = c.vehicle.position.y
+                + f64::from(c.state.front + scenery::scenery_reach(&c.state) + room);
+            let wall = block(DVec2::new(0.0, at), DVec2::new(3.0, 0.3), 0.0);
+            with_scenery(&mut t, &[wall]);
+            let (mut worst, mut emergencies, mut stood) = (0.0f64, 0, 0.0f32);
+            for _ in 0..(30.0 / 0.02) as usize {
+                t.advance(0.02, None);
+                worst = worst.max(depth_in(&t, id, &wall));
+                let c = car(&t, id);
+                emergencies += c.state.emergency_began as u32;
+                stood += if c.state.speed < 0.05 { 0.02 } else { 0.0 };
+                if stood > 2.0 {
+                    break;
+                }
+            }
+            let case = format!("{speed} m/s, {room} m more than it needs");
+            assert_eq!(worst, 0.0, "{case}: {worst:.2} m into it");
+            assert!(stood > 2.0, "{case}: it did not stop");
+            assert_eq!(emergencies, 0, "{case}: an emergency");
+        }
+    }
+}
+
 /// A wall behind a bend, wherever it stands on the road after it: a look goes further than
 /// the car needs to stop, and what it sees there must neither stop the car too soon nor be
 /// forgotten until it is too late.
