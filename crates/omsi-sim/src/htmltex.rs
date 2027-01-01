@@ -729,7 +729,7 @@ impl VehicleInstance {
             }
         }
         // another player's vehicle gets the finished picture from its owner
-        if self.host.remote_script_textures {
+        if self.host.remote_script_textures || self.host.unseen {
             return;
         }
         let Some(s) = scheme.and_then(|i| self.ty.paint_schemes.get(i)) else {

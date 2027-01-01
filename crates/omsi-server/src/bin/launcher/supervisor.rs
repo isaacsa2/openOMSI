@@ -349,7 +349,8 @@ impl Supervisor {
             let line = String::from_utf8_lossy(&raw).trim_end().to_string();
             raw.clear();
             if echo {
-                println!("{line}");
+                // (a closed terminal must not end the reading: the server would wait for it)
+                let _ = writeln!(std::io::stdout(), "{line}");
             }
             log.lock().unwrap_or_else(|e| e.into_inner()).line(&line);
             let mut st = self.lock();
@@ -358,7 +359,13 @@ impl Supervisor {
             } else if let Some(url) = after(&line, omsi_lan::gateway::REACHABLE_LINE) {
                 st.join_url = Some(url);
             }
+            let no_memory = ran_out_of_memory(&line);
             push(&mut st, line);
+            if no_memory {
+                push(&mut st, NO_MEMORY.into());
+                let mut log = log.lock().unwrap_or_else(|e| e.into_inner());
+                log.line(NO_MEMORY);
+            }
         }
     }
 
@@ -443,6 +450,14 @@ impl State {
 fn after(line: &str, mark: &str) -> Option<String> {
     let said = line.strip_prefix("[INFO] ")?.strip_prefix(mark)?;
     Some(said.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+const NO_MEMORY: &str =
+    "launcher: the server ran out of memory (its `memory:` lines tell what holds it)";
+
+/// Rust's last words when the system has no memory left. The exit code alone says nothing.
+fn ran_out_of_memory(line: &str) -> bool {
+    line.starts_with("memory allocation of ") && line.ends_with(" bytes failed")
 }
 
 fn push(st: &mut State, line: String) {
@@ -591,6 +606,12 @@ mod tests {
         assert_eq!(code("LAN chat <A> join code: EVIL"), None);
         assert_eq!(code("LAN chat <join code: EVIL> hi"), None);
         assert_eq!(code("LAN chat <A> hi\n[INFO] join code: EVIL"), None);
+    }
+
+    #[test]
+    fn a_server_without_memory_is_told_from_a_player_who_says_so() {
+        assert!(ran_out_of_memory("memory allocation of 72 bytes failed"));
+        assert!(!ran_out_of_memory("> memory allocation of 72 bytes failed"));
     }
 
     /// A stand-in for the server: a script that answers its console as the server does.

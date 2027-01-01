@@ -1179,6 +1179,23 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
   the others again and laid out their roads and obstacles anew beside the old ones, which ran servers with little
   memory out of it. New pieces are now added to what is there, a few at a time, so a big town's roads and stops
   are ready much sooner around the players too.
+- **A dedicated server lets go of the ground nobody is on**: the road surfaces of every place a player had been
+  to stayed in its memory until it was stopped, and ran it out of memory after an hour or two. They now go once
+  every player is far away, and are laid again when one comes back. The traffic and the stops there stay.
+- **The game's memory is watched**: once it holds more than three fifths of the computer's RAM it lets go of what it
+  can, saves the drive and says so. When it grows minute after minute, `game.log` names the code that keeps the
+  memory. The status line shows how much is in use, how much is freed and kept, and how much belongs to the
+  graphics driver and the system.
+- **A dedicated server says what fills its memory**: its log tells once a minute how much it holds and, when that
+  only grows or passes 2 GB, which part of the program keeps it. When the memory runs out, the launcher says so
+  instead of only an exit code.
+- **A dedicated server keeps no pictures of its buses' displays**: nobody looks at them there, and each player's
+  game draws its own. Sixty buses with four large displays each took a gigabyte of the server's memory.
+- **AI buses can back out of a terminal's dead-end bays**: on a map with an `ai_back_out.cfg` in its folder, a
+  timetable bus reverses out of such a bay instead of spinning round at its end (see
+  [docs/AI_BACK_OUT.md](docs/AI_BACK_OUT.md)). Maps without the file are as before.
+- **Timetable buses no longer fill the memory at a gap in a map's roads**: where the gap was too sharp to be
+  driven across, every bus sent over it added another piece of road that nobody could use.
 - **A dedicated server lets go of the bus files it has sent**: up to 512 MB of them stayed in its memory until
   it was stopped, long after the players had them. As in a game that hosts, they now go after two minutes.
 - **Safer updates**: a dedicated server's `update` takes only a package the release's signed manifest lists, and

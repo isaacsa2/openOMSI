@@ -153,6 +153,13 @@ impl App {
         }
     }
 
+    /// Before the system ends the game for want of memory.
+    pub(crate) fn save_while_memory_lasts(&mut self) {
+        self.autosave_last_situation();
+        self.save_career();
+        self.save_session();
+    }
+
     /// The personnel file so far (each save adds only what is new since the last).
     pub(crate) fn save_career(&mut self) {
         if let Err(e) = self.session.career.save() {

@@ -244,7 +244,7 @@ pub(crate) fn tiles_in_use(
 /// network would invalidate AI routes and pedestrian lane indices.
 #[allow(clippy::too_many_arguments)]
 fn service_streaming(
-    worker: &StreamWorker,
+    worker: &mut StreamWorker,
     sim: &mut CpuSimulation,
     net: &HostTransport,
     profiler: &mut Profiler,
@@ -284,7 +284,7 @@ fn service_streaming(
         let desired = tiles_in_use(net.session(), global, initial);
         let current: BTreeSet<_> = active_keys.iter().copied().collect();
         let next: BTreeSet<_> = desired.iter().copied().collect();
-        let needed = if populated {
+        let asked = if populated {
             let to_load = populated_new_tiles(&desired, &current, MAX_POPULATED_TILES);
             if to_load.is_empty()
                 && current.len() >= MAX_POPULATED_TILES
@@ -295,15 +295,13 @@ fn service_streaming(
                     "map: the {MAX_POPULATED_TILES} tiles the server keeps are all taken, so there is no traffic and nobody at the stops where a player is now: `restart` builds the world again around the players, who stay connected"
                 );
             }
-            to_load
-        } else if next != current {
-            desired
+            worker.request_populated(&desired, &current, to_load)
         } else {
-            Vec::new()
+            (next != current && !desired.is_empty()).then(|| worker.request(desired))
         };
-        if !needed.is_empty() {
-            *busy = worker.request(needed);
-            if !*busy {
+        if let Some(sent) = asked {
+            *busy = sent;
+            if !sent {
                 log::warn!("native tile stream worker disconnected; retaining the previous world");
             }
         }
@@ -384,6 +382,7 @@ pub(crate) fn make_cpu_sim(
         if simulated { cfg.traffic } else { 0 },
     );
     ai.laws = TrafficLaws::for_map(map.global.traffic_rules.as_deref());
+    ai.back_out = omsi_sim::ai_traffic::back_out::Config::load(&map.map_dir);
     omsi_sim::people::LEFT_HAND.store(
         map.global.left_hand_traffic,
         std::sync::atomic::Ordering::Relaxed,
@@ -623,10 +622,11 @@ fn report_native_ground_load(
     }
     let profile = profiler.report();
     log::info!(
-        "native load: TPS {:.1}/{:.0}, {} active CPU tiles, {} AI cars, {} AI buses, {} pedestrians ({} walking, {} waiting, {} aboard); ground heap est.: {:.1} MiB terrain, {:.1} MiB raster, {:.1} MiB wheel; tick p95 {:.1} ms p99 {:.1} ms (profiling {})",
+        "native load: TPS {:.1}/{:.0}, {} active CPU tiles ({} with ground), {} AI cars, {} AI buses, {} pedestrians ({} walking, {} waiting, {} aboard); ground heap est.: {:.1} MiB terrain, {:.1} MiB raster, {:.1} MiB wheel; tick p95 {:.1} ms p99 {:.1} ms (profiling {})",
         meter.tps().unwrap_or_default(),
         meter.target(),
         active_tiles,
+        world.ground.surfaces.len(),
         cars,
         buses,
         walking + waiting + aboard,
@@ -1100,6 +1100,7 @@ fn run(
         omsi_weather::weather_cycle::is_cycle(cfg.weather.as_deref()),
     );
     let mut n = 0_u64;
+    let mut leaks = omsi_heap::Watch::default();
     let mut report = Instant::now();
     loop {
         if console::stop_requested() || max_ticks.is_some_and(|limit| n >= limit) {
@@ -1155,9 +1156,10 @@ fn run(
         // Date and time-of-day on the wire must roll over with the world clock;
         // ScheduleSim still sees the continuous elapsed-day timeline.
         let sim_clock = calendar.at(authoritative).clone();
-        if let Some(prepared) =
-            chrono_refresh.tick(root, &live_cfg, &sim_clock, simulated, &active_keys)
-        {
+        // (the tiles in use, not all there are: the new world is built beside the old one)
+        if let Some(prepared) = chrono_refresh.tick(root, &live_cfg, &sim_clock, simulated, || {
+            tiles_in_use(net.session(), &stream_global, &keys)
+        }) {
             if let Some(old) = install_cpu_world(
                 prepared,
                 &mut sim,
@@ -1182,7 +1184,7 @@ fn run(
             sim_clock.time,
         );
         profile(&mut profiler, "network", || net.tick(FIXED_DT));
-        if let Some(ref worker) = streamer {
+        if let Some(ref mut worker) = streamer {
             if !service_streaming(
                 worker,
                 &mut sim,
@@ -1253,6 +1255,7 @@ fn run(
         n += 1;
         if n % 3600 == 0 {
             report_native_ground_load(&sim, active_keys.len(), &meter, &profiler);
+            crate::memory::minute(&mut leaks);
         }
         if report.elapsed() >= Duration::from_secs(1) {
             let counts = live_world_counts(&sim, simulated, live_cfg.passengers);

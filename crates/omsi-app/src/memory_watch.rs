@@ -9,6 +9,9 @@ const SETTLED_MINUTES: u32 = 5;
 
 #[derive(Default)]
 pub(crate) struct MemoryWatch {
+    leaks: omsi_heap::Watch,
+    saved: bool,
+    told_too_much: bool,
     minutes: u32,
     told: Option<(u32, Counts)>,
 }
@@ -59,6 +62,13 @@ impl MemoryWatch {
     }
 }
 
+fn outside_name(kept: Option<u64>) -> &'static str {
+    match kept {
+        Some(_) => "driver and system",
+        None => "driver, system and freed",
+    }
+}
+
 impl App {
     /// Once a minute: the parts for the status line, and what can go when memory grows or runs short.
     pub(crate) fn watch_memory(&mut self) -> String {
@@ -77,7 +87,20 @@ impl App {
             ("read ahead", ahead as u64),
         ];
         let counted: u64 = parts.iter().map(|p| p.1).sum();
-        parts.push(("rest of RAM", game.saturating_sub(counted)));
+        let used = omsi_heap::live().total();
+        let kept = crate::memory::heap_committed()
+            .filter(|_| cfg!(windows)) // (elsewhere it counts what was only reserved, too)
+            .map(|c| c.saturating_sub(used));
+        let outside = game.saturating_sub(used + kept.unwrap_or(0));
+        // (on phones and in the Mac app the heap is not counted)
+        let heap_counted = used > 0;
+        if heap_counted {
+            parts.push(("the game's other data", used.saturating_sub(counted)));
+            parts.extend(kept.map(|kept| ("freed and kept", kept)));
+            parts.push((outside_name(kept), outside));
+        } else {
+            parts.push(("the rest", game.saturating_sub(counted)));
+        }
         if let Some(c) = &card {
             parts.push(("textures", c.textures));
             parts.push(("meshes", c.meshes));
@@ -91,9 +114,37 @@ impl App {
         let grown = self.perf.log_state.memory.grown(now);
         if let Some(text) = &grown {
             log::warn!("{text}");
+            if let Some(held) = self.renderer.as_ref().and_then(|r| r.allocator_summary()) {
+                log::warn!("memory: the graphics hold {held}");
+            }
         }
-        let short = crate::memory::nearly_full().is_some();
-        if short
+        let watch = &mut self.perf.log_state.memory;
+        let forced = omsi_cfg::flags::OMSI_HEAP_WATCH.is_set();
+        (watch.leaks).minute(game, forced, |text| log::warn!("memory: {text}"));
+        let over = crate::memory::ram_limit().is_some_and(|l| game > l);
+        let short = over || crate::memory::nearly_full().is_some();
+        // (each once, and not before there is a drive to save)
+        let driving = self.player.is_some();
+        let save = short && driving && !watch.saved;
+        let tell = over && driving && !watch.told_too_much;
+        watch.saved |= save;
+        watch.told_too_much |= tell;
+        if save {
+            log::warn!(
+                "memory: the game holds {} MB, all that can go is let go",
+                game / 1_000_000
+            );
+            self.save_while_memory_lasts();
+        }
+        if tell {
+            let text = "The game is using too much memory. Save and start it again soon.";
+            self.service_msg = Some((text.into(), 15.0));
+        }
+        let cut = short || (!forced && omsi_heap::tracing());
+        if cut && let Some(a) = self.sound.audio.as_ref() {
+            a.trim_clips(std::time::Duration::from_secs(5));
+        }
+        if cut
             && ahead > 0
             && let Some(w) = self.world.as_ref()
         {
@@ -101,12 +152,24 @@ impl App {
             log::warn!("memory: {} MB read ahead let go", ahead / 1_000_000);
         }
         // (the first minute: what the loading left)
-        if short || grown.is_some() || self.perf.log_state.memory.minutes == 1 {
+        if cut || grown.is_some() || self.perf.log_state.memory.minutes == 1 {
             crate::memory::give_back_all_freed_memory();
         }
         let mb = |b: usize| b / 1_000_000;
+        let big = |b: u64| b / 1_000_000;
+        let of_it = if heap_counted {
+            format!(
+                ", of it {} MB in use{}, {} MB {}",
+                big(used),
+                kept.map_or(String::new(), |k| format!(", {} MB freed and kept", big(k))),
+                big(outside),
+                outside_name(kept),
+            )
+        } else {
+            String::new()
+        };
         format!(
-            ", {pages} display pages {} MB and pictures {} MB, {sounds} sounds {} MB, read ahead {} MB",
+            "{of_it}, {pages} display pages {} MB and pictures {} MB, {sounds} sounds {} MB, read ahead {} MB",
             mb(held.page),
             mb(held.pictures),
             mb(sound_bytes),

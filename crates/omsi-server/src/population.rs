@@ -158,6 +158,7 @@ impl CpuTrafficPopulation {
             // at 09:00, even on an evening Chrono timetable.
             let mut host = VehicleHost::new(clock.clone());
             host.paint_scheme = Some(scheme);
+            host.unseen = true;
             let mut vehicle = VehicleInstance::new(ty.clone(), host);
             attach_cpu_ground(&mut vehicle, data);
             vehicle.apply_paint_vars(scheme);

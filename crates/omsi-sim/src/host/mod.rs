@@ -143,6 +143,8 @@ pub struct VehicleHost {
     /// LAN copies receive script textures from their owner; their scripts may read but
     /// must never create, lock, load, filter, or draw these surfaces locally.
     pub remote_script_textures: bool,
+    /// A dedicated server's vehicle: its displays have no pictures, its scripts draw nothing.
+    pub unseen: bool,
     /// Folder for `STLoadTex` paths (the vehicle directory).
     pub content_dir: std::path::PathBuf,
     /// The folder of each device fitted into the vehicle and its first script texture: its

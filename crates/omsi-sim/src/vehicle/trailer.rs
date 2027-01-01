@@ -1375,7 +1375,7 @@ impl TrailerPart {
         match self.run.as_deref_mut() {
             Some(run) => run.frame(main, place, probe, &mut self.script_textures),
             None if self.runs_itself => {
-                if !self.ty.def.script_share {
+                if !self.ty.def.script_share && !main.host.unseen {
                     self.script_textures = self
                         .ty
                         .model
