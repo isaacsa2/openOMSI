@@ -13,7 +13,7 @@ use omsi_scenery::{SceneryObject, Spline};
 use omsi_sim::traffic::{Lane, Network};
 use omsi_sim::world_data::{MapFacts, WorldCell, WorldData};
 use omsi_world::map_index::MapIndex;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -430,7 +430,6 @@ impl HostWorld {
     /// but release previous road rasters after the clients move away.
     /// Do not use this with populated authoritative simulation worlds.
     pub fn prune_streamed_ground(&mut self, active: &[(i32, i32)]) {
-        use std::collections::BTreeSet;
         let visible: BTreeSet<_> = active.iter().copied().collect();
         let mut terrain = visible.clone();
         for &(x, y) in &visible {
@@ -447,6 +446,22 @@ impl HostWorld {
             ground.surfaces.retain(|key, _| visible.contains(key));
             ground.terrains.retain(|key, _| terrain.contains(key));
         });
+    }
+
+    /// Let go of the road surfaces outside `ground` (the terrain, a few kB a tile, stays).
+    /// Returns the tiles of `ground` that have none.
+    pub(crate) fn keep_surfaces(&mut self, ground: &BTreeSet<(i32, i32)>) -> Vec<(i32, i32)> {
+        self.data.update(|data| {
+            Arc::make_mut(&mut data.ground)
+                .surfaces
+                .retain(|key, _| ground.contains(key));
+        });
+        let now = self.data.peek();
+        ground
+            .iter()
+            .copied()
+            .filter(|key| !now.ground.surfaces.contains_key(key))
+            .collect()
     }
 
     pub fn loaded_tiles(&self) -> usize {

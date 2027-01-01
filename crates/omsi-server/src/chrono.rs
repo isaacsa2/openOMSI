@@ -71,7 +71,7 @@ impl ChronoRefresh {
         cfg: &ServerCfg,
         clock: &SimClock,
         simulated: bool,
-        active_keys: &[(i32, i32)],
+        tiles_in_use: impl FnOnce() -> Vec<(i32, i32)>,
     ) -> Option<Prepared> {
         let today = clock.date_code();
         if self.observed_date != today {
@@ -122,7 +122,7 @@ impl ChronoRefresh {
             let root = root.to_path_buf();
             let cfg = cfg.clone();
             let next_clock = clock.clone();
-            let retained_tiles = active_keys.to_vec();
+            let retained_tiles = tiles_in_use();
             let dirs = self.wanted_dirs.clone();
             match std::thread::Builder::new()
                 .name("omsi-chrono-rebuild".to_string())
