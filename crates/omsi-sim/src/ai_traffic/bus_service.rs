@@ -646,6 +646,11 @@ impl BusService {
         self.kerb_fitted = None;
     }
 
+    /// The route was laid anew under it: the berth it held is no longer on it.
+    pub(super) fn drop_berth(&mut self) {
+        self.held = None;
+    }
+
     fn set_phase(&mut self, p: Phase) {
         if p != Phase::Closing {
             self.switch = Default::default();

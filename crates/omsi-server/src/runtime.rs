@@ -381,6 +381,7 @@ pub(crate) fn make_cpu_sim(
         if simulated { cfg.traffic } else { 0 },
     );
     ai.laws = TrafficLaws::for_map(map.global.traffic_rules.as_deref());
+    ai.back_out = omsi_sim::ai_traffic::back_out::Config::load(&map.map_dir);
     omsi_sim::people::LEFT_HAND.store(
         map.global.left_hand_traffic,
         std::sync::atomic::Ordering::Relaxed,

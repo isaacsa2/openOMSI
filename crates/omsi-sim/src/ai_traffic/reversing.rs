@@ -265,7 +265,7 @@ impl TrafficSim {
     /// players' vehicles, parked cars and pedestrians (`ts.feet` and the scenery cache hold
     /// only AI vehicles and the scenery). Each keeps its height (`z0`..`z1`), so one on a
     /// bridge above or a road below is no obstacle.
-    fn reverse_obstacles(&self, i: usize, ts: &TickScene, radius: f32) -> Vec<Obb> {
+    pub(super) fn reverse_obstacles(&self, i: usize, ts: &TickScene, radius: f32) -> Vec<Obb> {
         let at = self.cars[i].vehicle.position.truncate();
         let near = |p: DVec2| p.distance(at) <= radius as f64;
         let mut out = Vec::new();

@@ -703,6 +703,9 @@ impl TrafficSim {
             car.state.reverse_target = None;
             return Some(self.stand_loose(i));
         }
+        if let Some(frame) = self.back_out_step(i, ts) {
+            return Some(frame);
+        }
         if self.cars[i].recovery.active {
             return self.reverse_car(i, ts);
         }
