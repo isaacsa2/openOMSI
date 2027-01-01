@@ -1129,7 +1129,7 @@ impl TrafficSim {
             })
         };
         let yield_at = match &junction {
-            Some(jn) => self.junction_stop(
+            Some(jn) => self.junctions_stop(
                 i,
                 jn,
                 &way,
