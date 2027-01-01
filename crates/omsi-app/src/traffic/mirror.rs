@@ -159,6 +159,7 @@ impl Traffic {
             police: None,
             horn_room: None,
             recovery: Default::default(),
+            back_out: None,
             park: None,
             guard: Default::default(),
         });
