@@ -1176,10 +1176,13 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
   turning lane at the last moment, and a car behind another that joins from the side follows it instead of
   braking for the junction again and again.
 - **A dedicated server lets go of the ground nobody is on**: the road surfaces of every place a player had been
-  to stayed in its memory until it was stopped, and ran it out of memory after an hour or two. They now go once
+  to stayed in its memory until it was stopped. They now go once
   every player is far away, and are laid again when one comes back. The traffic and the stops there stay.
 - **The server launcher says when the server ran out of memory**, instead of only an exit code, and keeps reading the
   server when its own terminal is closed. The server no longer draws the displays of AI buses, which nobody sees there.
+- **AI buses can back out of a terminal's dead-end bays**: on a map with an `ai_back_out.cfg` in its folder, a
+  timetable bus reverses out of such a bay instead of spinning round at its end (see
+  [docs/AI_BACK_OUT.md](docs/AI_BACK_OUT.md)). Maps without the file are as before.
 - **Timetable buses no longer fill the memory at a gap in a map's roads**: where the gap was too sharp to be
   driven across, every bus sent over it added another piece of road that nobody could use.
 - **Safer updates**: a dedicated server's `update` takes only a package the release's signed manifest lists, and
