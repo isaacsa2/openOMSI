@@ -1187,6 +1187,9 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
   instead of only an exit code.
 - **A dedicated server keeps no pictures of its buses' displays**: nobody looks at them there, and each player's
   game draws its own. Sixty buses with four large displays each took a gigabyte of the server's memory.
+- **AI buses can back out of a terminal's dead-end bays**: on a map with an `ai_back_out.cfg` in its folder, a
+  timetable bus reverses out of such a bay instead of spinning round at its end (see
+  [docs/AI_BACK_OUT.md](docs/AI_BACK_OUT.md)). Maps without the file are as before.
 - **Timetable buses no longer fill the memory at a gap in a map's roads**: where the gap was too sharp to be
   driven across, every bus sent over it added another piece of road that nobody could use.
 - **A dedicated server lets go of the bus files it has sent**: up to 512 MB of them stayed in its memory until
