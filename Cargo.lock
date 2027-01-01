@@ -3594,6 +3594,7 @@ dependencies = [
  "omsi-content",
  "omsi-geometry",
  "omsi-guard",
+ "omsi-heap",
  "omsi-hud",
  "omsi-input",
  "omsi-lan",

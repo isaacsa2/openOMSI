@@ -1182,6 +1182,10 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 - **A dedicated server lets go of the ground nobody is on**: the road surfaces of every place a player had been
   to stayed in its memory until it was stopped, and ran it out of memory after an hour or two. They now go once
   every player is far away, and are laid again when one comes back. The traffic and the stops there stay.
+- **The game's memory is watched**: once it holds more than three fifths of the computer's RAM it lets go of what it
+  can, saves the drive and says so. When it grows minute after minute, `game.log` names the code that keeps the
+  memory. The status line shows how much is in use, how much is freed and kept, and how much belongs to the
+  graphics driver and the system.
 - **A dedicated server says what fills its memory**: its log tells once a minute how much it holds and, when that
   only grows or passes 2 GB, which part of the program keeps it. When the memory runs out, the launcher says so
   instead of only an exit code.

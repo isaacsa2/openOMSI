@@ -272,10 +272,17 @@ On a Mac the CPU and the GPU share memory, so both count against one budget.
 
 ### The watch
 
-The dedicated server says once a minute how much its own heap holds (`memory:` in its log). After
-five minutes in a row of growth, and always above 2 GB, `omsi-heap` notes one allocation per
-megabyte with its stack for four minutes; the log then tells the code that asked for what is still
-held. `OMSI_HEAP_WATCH=1` does so all the time.
+- **Once a minute** (`omsi-app/src/memory_watch.rs`) game.log's status line splits the RAM into what
+  the game uses, what it freed and the allocator still keeps, and what is outside its heap (driver
+  and system). A growth of 400 MB is told by part, with the graphics allocations by name.
+- **A leak is traced by itself** (`omsi-heap`): after five minutes in a row of growth, one
+  allocation per megabyte is noted with its stack for four minutes, then the log tells the code
+  that asked for what is still held. `OMSI_HEAP_WATCH=1` traces all the time. The dedicated server
+  does the same (`memory:` in its log), and always above 2 GB.
+- **The limit** (`OMSI_RAM_LIMIT` in MB, by default three fifths of the machine's RAM and at least
+  6 GB; 0: none): once a leak is traced, unused sounds, what was read ahead and freed memory go
+  every minute; above the limit, or with little of the machine's memory left, also, and the drive
+  is saved once. Above the limit a message says so.
 
 ### Textures
 

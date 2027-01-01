@@ -11444,6 +11444,8 @@ _version: 2
   en: "Minimise window"
 "Maximise or restore window":
   en: "Maximise or restore window"
+"The game is using too much memory. Save and start it again soon.":
+  en: "The game is using too much memory. Save and start it again soon."
 "Windshield imperfections":
   en: "Windshield imperfections"
 "Adds cosmetic cracks, stone chips and fine scratches to the player bus windshield; wipes do not remove them":
