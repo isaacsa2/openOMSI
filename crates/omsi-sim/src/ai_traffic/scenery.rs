@@ -57,8 +57,8 @@ const RUN_MAX: f32 = 100.0;
 pub const RECOVER_FOR: f32 = 2.0;
 /// A step that takes the body this much deeper into something (m) is taken back.
 const DEEPER: f64 = 0.005;
-/// ... and no step takes a body further than this (m).
-const STEP_MOST: f64 = 5.0;
+/// ... and the furthest a step takes a body a crash has thrown off its way (m).
+const THROWN: f64 = 5.0;
 /// Spacing of the predicted poses (m, twice that beyond 20 m).
 const STEP: f32 = 0.5;
 /// How far the way is nudged round something at the side, in the order tried (m).
@@ -302,6 +302,27 @@ fn depth(b: &Obb, o: &Obb) -> Option<f64> {
     b.contact(o).map(|c| c.depth)
 }
 
+/// `way` for a body driven ahead along it: each step asks for a dozen points, mostly those
+/// the last one asked for, so they are worked out once, every quarter of a metre as far as they
+/// are wanted, and a point between two is on the line between them (less than a millimetre
+/// off a turn of ten metres' radius).
+fn laid_out(way: &dyn Fn(f32) -> DVec3) -> impl Fn(f32) -> DVec3 + '_ {
+    const PER_METRE: f32 = 4.0;
+    let points = std::cell::RefCell::new(Vec::with_capacity(256));
+    move |d| {
+        let at = d * PER_METRE;
+        if !(0.0..1000.0).contains(&at) {
+            return way(d);
+        }
+        let (k, mut points) = (at as usize, points.borrow_mut());
+        while points.len() < k + 2 {
+            let next = way(points.len() as f32 / PER_METRE);
+            points.push(next);
+        }
+        points[k].lerp(points[k + 1], f64::from(at - k as f32))
+    }
+}
+
 /// The first contact of the body driven ahead along `way` (see `AiBody::predict`) with
 /// one of `obstacles`, within `distance` metres. `road_z` is the road under the body now;
 /// further on the road rises and falls with the way. What the vehicle touches already where
@@ -352,6 +373,7 @@ pub fn first_contact(
         let boxes = shape.boxes(origin, heading, z, sections);
         (boxes.iter().enumerate()).find_map(|(part, bx)| first(part, bx))
     };
+    let way = &laid_out(way);
     let z0 = way(0.0).z;
     let mut sections = poses.to_vec();
     let mut last = (0.0f32, origin, body.heading, sections.clone());
@@ -536,6 +558,8 @@ pub struct SceneryGuard {
     pub stuck: f32,
     /// A step was taken back in the last tick.
     pub rejected: bool,
+    /// Nothing of `near` is within a step of the body while it is this near (m) to this place.
+    room: (DVec2, f64),
     /// What it gave up keeping out of while recovering (for everybody's list).
     pub gave_up: Vec<Obb>,
 }
@@ -568,7 +592,7 @@ impl SceneryGuard {
         contact: Option<&dyn crate::rigid::Ground>,
     ) -> crate::traffic::BodyLink {
         let watching = self.watching(body.kind);
-        let before = (watching && self.beside(body)).then(|| body.clone());
+        let before = (watching && self.beside(body, state.speed, dt)).then(|| body.clone());
         if watching && state.reverse_target.is_none() {
             self.pick_horizon(body, way, state.speed);
         } else if state.reverse_target.is_some() {
@@ -666,15 +690,26 @@ impl SceneryGuard {
         }
     }
 
-    /// Does anything stand so near the main body that its next step could touch it?
-    fn beside(&self, body: &AiBody) -> bool {
-        let shape = &self.shape;
-        let size = shape.front.max(shape.rear).hypot(shape.half_width) + STEP_MOST;
+    /// Does anything stand so near the main body that its next step could touch it? What is
+    /// near is gone through again only once the body has used up the room there was (`room`).
+    fn beside(&mut self, body: &AiBody, speed: f32, dt: f32) -> bool {
+        // (a body keeps up with its planner at 3 m/s more at most)
+        let step = match body.loose {
+            true => THROWN,
+            false => f64::from((speed.abs() + 3.0) * dt) + 0.5,
+        };
         let at = body.position.truncate();
-        (self.near.iter()).any(|o| {
-            let reach = size + o.radius();
-            (o.center - at).length_squared() <= reach * reach
-        })
+        let left = self.room.1 - step;
+        if left > 0.0 && (at - self.room.0).length_squared() < left * left {
+            return false;
+        }
+        let size = self.shape.front.max(self.shape.rear);
+        let size = size.hypot(self.shape.half_width);
+        let room = (self.near.iter())
+            .map(|o| (o.center - at).length() - o.radius() - size)
+            .fold(f64::MAX, f64::min);
+        self.room = (at, room);
+        room <= step
     }
 }
 
@@ -904,6 +939,7 @@ impl TrafficSim {
         let car = &mut self.cars[i];
         car.guard.next_look = self.time + LOOK_EVERY;
         car.guard.near = near;
+        car.guard.room = Default::default();
         car.guard.shape = shape;
         car.guard.contact = None;
         car.guard.free = free;
