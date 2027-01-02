@@ -256,10 +256,13 @@ fn service_streaming(
     tick: u64,
     populated: bool,
 ) -> bool {
+    let mut look = tick % STREAM_REFRESH_TICKS == 0;
     match worker.poll() {
         Ok(Some(update)) => {
             *busy = false;
             if populated {
+                // (the next few tiles at once)
+                look = true;
                 let new = profile(profiler, "tile_stream_apply", || {
                     apply_populated_update(sim, update)
                 });
@@ -277,7 +280,7 @@ fn service_streaming(
             return false;
         }
     }
-    if !*busy && tick % STREAM_REFRESH_TICKS == 0 {
+    if !*busy && look {
         let desired = tiles_in_use(net.session(), global, initial);
         let current: BTreeSet<_> = active_keys.iter().copied().collect();
         let next: BTreeSet<_> = desired.iter().copied().collect();
@@ -637,6 +640,13 @@ fn report_native_ground_load(
         profile.p99_tick_ms,
         if profiler.enabled() { "on" } else { "off" }
     );
+    let (files, bytes) = omsi_lan::mods::vehicles::served_files_held();
+    if files > 0 {
+        log::info!(
+            "native load: {files} files of players' buses in memory to send ({:.1} MiB)",
+            bytes as f64 / 1_048_576.0
+        );
+    }
 }
 
 /// Reuse the existing server's verified, persisted parked-bus service. This
@@ -1090,6 +1100,7 @@ fn run(
         omsi_weather::weather_cycle::is_cycle(cfg.weather.as_deref()),
     );
     let mut n = 0_u64;
+    let mut leaks = omsi_heap::Watch::default();
     let mut report = Instant::now();
     loop {
         if console::stop_requested() || max_ticks.is_some_and(|limit| n >= limit) {
@@ -1243,6 +1254,7 @@ fn run(
         n += 1;
         if n % 3600 == 0 {
             report_native_ground_load(&sim, active_keys.len(), &meter, &profiler);
+            crate::memory::minute(&mut leaks);
         }
         if report.elapsed() >= Duration::from_secs(1) {
             let counts = live_world_counts(&sim, simulated, live_cfg.passengers);
@@ -1250,6 +1262,7 @@ fn run(
             if let Some(timetable) = schedule.as_ref() {
                 omsi_lan::gateway::update_server_ai_buses(&timetable.sim.ai_bus_rows(&sim.traffic));
             }
+            omsi_lan::game::buses::mind_kept(net.session(), "");
             admin::publish_status(
                 net.session_mut(),
                 &mut admin_state,
