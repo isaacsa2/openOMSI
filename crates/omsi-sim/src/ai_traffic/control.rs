@@ -155,6 +155,11 @@ impl TrafficSim {
             })
             .collect();
         let mut l = crate::traffic::LaneBuilder::polyline(pts, la.kind, la.width);
+        // (too sharp to be linked, nobody could drive it, and every bus would add another)
+        let links = crate::traffic::Network::leads_into;
+        if !links(la, &l, 1.5) || !links(&l, lb, 1.5) {
+            return None;
+        }
         l.speed_limit_kmh = match (la.speed_limit_kmh, lb.speed_limit_kmh) {
             (Some(va), Some(vb)) => Some(va.min(vb)),
             (Some(va), None) => Some(va.min(self.laws.default_speed_limit_kmh)),

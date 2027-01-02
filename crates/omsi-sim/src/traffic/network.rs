@@ -8,11 +8,14 @@ impl Network {
         let (Some(a), Some(b)) = (self.lanes.get(from), self.lanes.get(to)) else {
             return false;
         };
-        if from == to || a.kind != b.kind {
-            return false;
-        }
+        from != to && Self::leads_into(a, b, tol)
+    }
+
+    /// Does lane `b` go on where `a` ends, closely enough to be linked?
+    pub(crate) fn leads_into(a: &Lane, b: &Lane, tol: f64) -> bool {
         let (e, s) = (a.end(), b.start());
-        (s - e).truncate().length() <= tol
+        a.kind == b.kind
+            && (s - e).truncate().length() <= tol
             && wrap_deg(b.start_heading() - a.end_heading()).abs() < 40.0
             && (s.z - e.z).abs() < 3.0
     }
