@@ -1178,6 +1178,8 @@ promoted to stable releases (see [docs/VERSIONING.md](docs/VERSIONING.md)); the 
 - **A dedicated server lets go of the ground nobody is on**: the road surfaces of every place a player had been
   to stayed in its memory until it was stopped, and ran it out of memory after an hour or two. They now go once
   every player is far away, and are laid again when one comes back. The traffic and the stops there stay.
+- **The server launcher says when the server ran out of memory**, instead of only an exit code, and keeps reading the
+  server when its own terminal is closed. The server no longer draws the displays of AI buses, which nobody sees there.
 - **Safer updates**: a dedicated server's `update` takes only a package the release's signed manifest lists, and
   the game never goes back by itself to a release from before the signed ones (0.3.60).
 - **The panel of `openomsi-server-launcher --web` opens only with the whole address it prints**, which now holds a
